@@ -1,0 +1,191 @@
+# UCUCraft Weather: seasons, regional weather, temperature, fog, wind and events.
+# climate.yml holds seasons, belts, regions and weather system types; events.yml holds events.
+# Durations: 90s, 30m, 1h30m, 2d (a bare number means seconds).
+
+# Overworlds the plugin runs in. Other worlds keep vanilla weather.
+worlds: [world]
+
+# Area weather systems spawn in, per world (world blocks). The default is the Sundered Sea
+# third_mega map rectangle; set it to your playable area on other maps.
+bounds:
+  default: {min-x: -5500, min-z: -4100, max-x: 8200, max-z: 4100}
+
+# Belt used where the Natural Resources map lookup is unavailable and for spawning systems
+# outside it. Near players, the vanilla biome temperature picks the belt instead.
+fallback-belt: temperate
+
+# Keep the world's own (global) weather clear: rain and snow are shown per player from the
+# local weather instead. Server-side rain effects (filling cauldrons, putting out fires) do not
+# follow local weather.
+control-world-weather: true
+
+# Tell players in the world when a new season begins.
+announce-seasons: true
+
+performance:
+  # Ticks between per-player updates (weather, temperature, rain, effects, HUD).
+  player-interval: 10
+  # Ticks between particle bursts (fog, wind, snow) per player. Each burst is one packet per layer.
+  particle-interval: 5
+  # Ticks between weather system moves and spawn attempts.
+  atmosphere-interval: 20
+  # Candidate points tried per system spawn.
+  spawn-tries: 6
+  # Seconds a cached growth temperature stays valid per chunk.
+  growth-cache-seconds: 30
+  # Players farther than this from a weather system centre skip particle work for it (blocks).
+  view-distance: 160
+
+# Multiplies how fast systems move and age. Test aid; keep 1 in play (/uw timescale).
+timescale: 1.0
+
+temperature:
+  lapse-per-100-blocks: 6      # cooling per 100 blocks above sea level
+  sea-level: 64
+  rain-cooling: 3              # at full precipitation
+  storm-cooling: 2
+  sun-warming: 3               # clear sky at noon, exposed
+  shelter-target: 16           # under a roof the air drifts toward this
+  shelter-blend: 0.4
+  underground-depth: 8         # blocks below the map surface where caves begin
+  underground-blend: 0.8       # caves drift toward the annual mean
+  # Warmth near fire, campfires, lava and lit furnaces, checked only when it is cold.
+  heat-sources:
+    enabled: true
+    radius: 3
+    warmth: 12
+    blocks: [CAMPFIRE, SOUL_CAMPFIRE, FIRE, SOUL_FIRE, LAVA, MAGMA_BLOCK, FURNACE, BLAST_FURNACE, SMOKER]
+
+# Thresholds that name the weather (used by effects, display and placeholders).
+conditions:
+  rain: 0.25            # precipitation at which rain or snow shows
+  storm: 0.4
+  fog: 0.45
+  windy: 0.65
+  blizzard-wind: 0.6
+  snow-below: 0.5       # °C: precipitation falls as snow at or below this
+  heat: 33              # °C felt
+  cold: -8
+
+rain:
+  # Lightning near players in storms: strikes per minute at storm level 1.
+  lightning-per-minute: 4
+  # false: visual strike with thunder only. true: real lightning (fires, charged creepers).
+  real-lightning: false
+  lightning-distance: [40, 160]
+  # Snow where our temperature says snow but the biome would render rain: drawn as particles.
+  snow-particles: {particle: SNOWFLAKE, count: 40, spread: 10}
+
+wind:
+  # Streak particles around players when the wind is at least min-strength.
+  particles:
+    enabled: true
+    min-strength: 0.45
+    particle: CLOUD
+    count: 6
+    speed: 0.35
+  # Leaves in forests on windy days (biome key contains one of these words).
+  leaves:
+    enabled: true
+    particle: TINTED_LEAVES
+    count: 4
+    biomes: [forest, taiga, jungle, grove, garden, cherry, swamp]
+  # Ambient wind sound when windy, at most every interval.
+  sound: {key: minecraft:item.elytra.flying, volume: 0.25, pitch: 0.6, interval: 6s, min-strength: 0.7}
+
+# Particle mist drawn around each player. Real view-distance fog needs biome data in the map's
+# datapack (see docs/TEST_PROTOCOL.md, "Fog"); this mist works without a resource pack.
+fog:
+  enabled: true
+  profiles:
+    mist:      {particle: DUST, color: "#D8DDE2", size: 3.0, count: 26, spread: 9, height: 3}
+    sea_mist:  {particle: DUST, color: "#E6EEF2", size: 3.5, count: 30, spread: 10, height: 2.5}
+    snow_haze: {particle: DUST, color: "#F4F8FF", size: 3.0, count: 24, spread: 9, height: 3}
+    pale:      {particle: DUST, color: "#C9CBC4", size: 3.5, count: 34, spread: 8, height: 3.5}
+    swamp:     {particle: DUST, color: "#9FAE96", size: 3.0, count: 26, spread: 9, height: 2}
+    storm:     {particle: DUST, color: "#8E959C", size: 3.0, count: 22, spread: 10, height: 4}
+    ash:       {particle: ASH, count: 60, spread: 10, height: 6}
+    sand:      {particle: DUST, color: "#D9B26F", size: 2.5, count: 50, spread: 9, height: 3}
+  # Persistent fog by biome key: profile and density 0..1, scaled by the season's fog multiplier.
+  biomes:
+    minecraft:pale_garden: {profile: pale, density: 0.85}
+    minecraft:snowy_taiga: {profile: snow_haze, density: 0.35}
+    minecraft:grove: {profile: snow_haze, density: 0.4}
+    minecraft:snowy_slopes: {profile: snow_haze, density: 0.5}
+    minecraft:frozen_peaks: {profile: snow_haze, density: 0.55}
+    minecraft:jagged_peaks: {profile: snow_haze, density: 0.4}
+    minecraft:ice_spikes: {profile: snow_haze, density: 0.35}
+    minecraft:frozen_ocean: {profile: sea_mist, density: 0.4}
+    minecraft:deep_frozen_ocean: {profile: sea_mist, density: 0.45}
+    minecraft:swamp: {profile: swamp, density: 0.45}
+    minecraft:mangrove_swamp: {profile: swamp, density: 0.5}
+    minecraft:dark_forest: {profile: mist, density: 0.25}
+  # Fog along every coast: over land within about distance blocks of open sea, and over sea
+  # near land. Needs Natural Resources for the coastline; otherwise beach biomes count.
+  shore:
+    enabled: true
+    profile: sea_mist
+    distance: 32
+    density: 0.55
+    # Strongest at dawn, thinning by afternoon: density × (floor + (1 − floor) × morning curve).
+    floor: 0.3
+  # Precipitation adds mist: density = precipitation × this.
+  rain-mist: 0.35
+  storm-profile: storm
+
+# Buffs and debuffs. Rules apply while every listed condition holds:
+#   clear cloudy rain snow storm blizzard fog windy heat cold day night
+# exposed: true = only under open sky, false = only under a roof, omitted = both.
+# Cold and heat use the felt temperature, which counts shelter and nearby fire.
+# Potion effects are refreshed while the rule holds and fade a few seconds after.
+effects:
+  enabled: true
+  # Tailwind speeds you up, headwind slows you, scaled by wind strength and how squarely you face it.
+  wind-speed:
+    enabled: true
+    min-strength: 0.45
+    tailwind: 0.12
+    headwind: -0.08
+  rules:
+    - when: [storm]
+      exposed: true
+      effects: [{type: slowness, amplifier: 0}]
+    - when: [blizzard]
+      exposed: true
+      effects: [{type: slowness, amplifier: 1}, {type: mining_fatigue, amplifier: 0}]
+      freeze-ticks: 40
+    - when: [cold]
+      effects: [{type: mining_fatigue, amplifier: 0}]
+      freeze-ticks: 15
+    - when: [heat]
+      exposed: true
+      exhaustion: 0.4
+      effects: [{type: hunger, amplifier: 0}]
+    # Example of a buff: a calm, clear day outdoors.
+    # - when: [clear, day]
+    #   exposed: true
+    #   effects: [{type: regeneration, amplifier: 0}]
+
+# Temperature controls plant growth and bone meal: outside a plant's range nothing grows,
+# (the default curve covers crops, saplings and pumpkin and melon fruit; list other plants in a group)
+# inside the optimum it grows normally, and it slows linearly between. Runs alongside the
+# Natural Resources region rules; the two multiply.
+growth:
+  enabled: true
+  worlds-only: true
+  default: {min: 3, optimum: [12, 28], max: 40}
+  groups:
+    hardy:
+      curve: {min: -6, optimum: [3, 20], max: 30}
+      blocks: [SPRUCE_SAPLING, SWEET_BERRY_BUSH, BEETROOTS, CARROTS, POTATOES, KELP, KELP_PLANT]
+    heat_loving:
+      curve: {min: 12, optimum: [22, 38], max: 48}
+      blocks: [CACTUS, CACTUS_FLOWER, MELON_STEM, ATTACHED_MELON_STEM, MELON, COCOA, BAMBOO, BAMBOO_SAPLING,
+               JUNGLE_SAPLING, ACACIA_SAPLING, SUGAR_CANE, TORCHFLOWER_CROP, PITCHER_CROP]
+    exempt:
+      curve: none
+      blocks: [NETHER_WART, CHORUS_FLOWER, CHORUS_PLANT, RED_MUSHROOM, BROWN_MUSHROOM, CAVE_VINES, CAVE_VINES_PLANT]
+
+# Debug HUD (/uw debug): action bar refresh in ticks.
+debug:
+  hud-interval: 10

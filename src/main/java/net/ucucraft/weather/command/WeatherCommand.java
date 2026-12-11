@@ -1,0 +1,435 @@
+package net.ucucraft.weather.command;
+
+import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Stream;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.ucucraft.weather.Settings;
+import net.ucucraft.weather.WeatherPlugin;
+import net.ucucraft.weather.WeatherService;
+import net.ucucraft.weather.event.ActiveEvent;
+import net.ucucraft.weather.event.EventType;
+import net.ucucraft.weather.model.*;
+import net.ucucraft.weather.model.Calendar;
+import net.ucucraft.weather.player.GrowthListener;
+import net.ucucraft.weather.player.PlayerWeather;
+import net.ucucraft.weather.util.Durations;
+import net.ucucraft.weather.world.DataStore;
+import net.ucucraft.weather.world.FogChoice;
+import net.ucucraft.weather.world.Snapshot;
+import net.ucucraft.weather.world.WorldWeather;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.entity.Player;
+
+/** /uweather: inspection for everyone with the info permission, and the admin test commands. */
+public final class WeatherCommand implements TabExecutor {
+    private static final List<String> SUBS = List.of("info", "temp", "debug", "season", "system", "wind", "fog", "event",
+        "volcano", "timescale", "selftest", "reload");
+
+    private final WeatherPlugin plugin;
+
+    public WeatherCommand(WeatherPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    private WeatherService service() {
+        return plugin.service();
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        String sub = args.length == 0 ? "info" : args[0].toLowerCase(Locale.ROOT);
+        if (!sub.equals("info") && !sender.hasPermission("ucucraftweather.admin")) {
+            error(sender, "You need ucucraftweather.admin for that.");
+            return true;
+        }
+        if (sub.equals("reload")) {
+            plugin.reload();
+            ok(sender, "Reloaded config.yml, climate.yml and events.yml.");
+            return true;
+        }
+        if (sub.equals("timescale")) {
+            if (args.length < 2) info(sender, "Timescale " + service().timescale() + " (systems move and age this much faster).");
+            else try {
+                service().timescale(Double.parseDouble(args[1]));
+                ok(sender, "Timescale set to " + service().timescale() + ". Set it back to 1 after testing.");
+            } catch (NumberFormatException e) {
+                error(sender, "Usage: /uw timescale <multiplier>");
+            }
+            return true;
+        }
+        if (!(sender instanceof Player player)) {
+            error(sender, "Run this in game (it uses your position and world).");
+            return true;
+        }
+        WorldWeather w = service().of(player.getWorld());
+        if (w == null && !sub.equals("selftest")) {
+            error(player, "Weather is not simulated in this world (see worlds in config.yml).");
+            return true;
+        }
+        switch (sub) {
+            case "info" -> info(player, w);
+            case "temp" -> temp(player, w);
+            case "debug" -> {
+                Boolean on = args.length > 1 ? args[1].equalsIgnoreCase("on") : null;
+                ok(player, "Debug HUD " + (plugin.players().toggleDebug(player, on) ? "on" : "off") + ".");
+            }
+            case "season" -> season(player, w, args);
+            case "system" -> system(player, w, args);
+            case "wind" -> wind(player, w, args);
+            case "fog" -> fog(player, args);
+            case "event" -> event(player, w, args);
+            case "volcano" -> volcano(player, args);
+            case "selftest" -> selftest(player, w);
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void info(Player p, WorldWeather w) {
+        Snapshot s = service().snapshot(w, p.getLocation(), true);
+        Calendar.Date d = s.date();
+        var local = s.local();
+        info(p, d.season().displayName() + ", day " + (d.dayOfSeason() + 1) + " of " + d.season().days()
+            + " (year day " + (d.dayOfYear() + 1) + "/" + service().settings().calendar.yearLength() + ", day " + d.day() + ")");
+        info(p, "Here: " + (local.region() != null ? local.region() : local.openSea() ? "open sea" : "unmapped")
+            + ", " + local.belt().displayName() + " belt" + (local.mapped() ? "" : " (from biome temperature)"));
+        info(p, String.format(Locale.ROOT, "%.1f°C%s · %s", s.felt(), s.heatSource() > 0 ? " (near fire)" : "",
+            String.join(", ", s.conditions().stream().map(Conditions::key).toList())));
+        Vec wind = s.weather().wind();
+        info(p, String.format(Locale.ROOT, "Precipitation %.2f, storm %.2f, fog %.2f, cloud %.2f, wind %.2f from %s",
+            s.weather().precipitation(), s.weather().storm(), s.weather().fog(), s.weather().cloud(), wind.length(),
+            Vec.compass(wind.heading() + 180)));
+        FogChoice fog = plugin.players().lastFog(p);
+        if (fog != null && fog.density() > 0) info(p, String.format(Locale.ROOT, "Fog: %s %.2f (%s)", fog.profile(), fog.density(), fog.source()));
+        var events = service().events().at(p.getLocation());
+        if (!events.isEmpty()) info(p, "Events here: " + String.join(", ", events));
+    }
+
+    private void temp(Player p, WorldWeather w) {
+        Snapshot s = service().snapshot(w, p.getLocation(), true);
+        Temperature.Breakdown t = s.temperature();
+        info(p, String.format(Locale.ROOT, "Mean %.1f, season %+.1f, day %+.1f, altitude %+.1f, weather %+.1f, events %+.1f, "
+            + "shelter/cave %+.1f = %.1f°C; fire %+.1f → felt %.1f°C", t.mean(), t.season(), t.daily(), t.altitude(),
+            t.weather(), t.events(), t.shelter(), t.total(), s.heatSource(), s.felt()));
+        info(p, "Exposed to sky: " + s.exposed() + ", surface Y " + (s.local().surfaceY() == Integer.MIN_VALUE ? "unknown" : s.local().surfaceY()));
+        GrowthListener g = plugin.growth();
+        StringBuilder sb = new StringBuilder("Growth here: ");
+        for (Material m : List.of(Material.WHEAT, Material.CARROTS, Material.MELON_STEM, Material.SPRUCE_SAPLING, Material.CACTUS))
+            sb.append(m.getKey().getKey()).append(String.format(Locale.ROOT, " %.0f%%  ", 100 * g.factor(m, p.getLocation().getBlock())));
+        info(p, sb.toString());
+    }
+
+    private void season(Player p, WorldWeather w, String[] args) {
+        Calendar cal = service().settings().calendar;
+        String op = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "info";
+        switch (op) {
+            case "set" -> {
+                if (args.length < 3 || cal.indexOf(args[2]) < 0) {
+                    error(p, "Usage: /uw season set <" + String.join("|", cal.seasons().stream().map(Season::key).toList()) + "> [day]");
+                    return;
+                }
+                int day = args.length > 3 ? parseInt(args[3], 1) - 1 : 0;
+                service().setSeason(w, cal.indexOf(args[2]), day);
+                ok(p, "Now " + w.date(cal).season().displayName() + ", day " + (w.date(cal).dayOfSeason() + 1) + ".");
+            }
+            case "skip" -> {
+                long days = args.length > 2 ? parseInt(args[2], 1) : 1;
+                service().skipDays(w, days);
+                ok(p, "Skipped " + days + " day(s): " + w.date(cal).season().displayName() + ", day " + (w.date(cal).dayOfSeason() + 1) + ".");
+            }
+            default -> {
+                Calendar.Date d = w.date(cal);
+                info(p, d.season().displayName() + " day " + (d.dayOfSeason() + 1) + "/" + d.season().days() + ", seasonal swing "
+                    + String.format(Locale.ROOT, "%+.2f", cal.seasonalSwing(d.yearFraction())) + ", offset " + w.dayOffset + " days");
+            }
+        }
+    }
+
+    private void system(Player p, WorldWeather w, String[] args) {
+        String op = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "here";
+        Location l = p.getLocation();
+        switch (op) {
+            case "list" -> {
+                info(p, w.atmosphere.systems().size() + " systems:");
+                for (WeatherSystem s : w.atmosphere.systems())
+                    info(p, describe(s, l));
+            }
+            case "here" -> {
+                int n = 0;
+                for (WeatherSystem s : w.atmosphere.systems())
+                    if (Math.hypot(s.x - l.getX(), s.z - l.getZ()) < s.radius * 1.5) {
+                        info(p, describe(s, l));
+                        n++;
+                    }
+                if (n == 0) info(p, "No system within 1.5 radii of you. /uw system list shows all.");
+            }
+            case "spawn" -> {
+                if (args.length < 3 || w.atmosphere.type(args[2]) == null) {
+                    error(p, "Usage: /uw system spawn <" + String.join("|", w.atmosphere.types().stream().map(SystemType::key).toList())
+                        + "> [radius] [intensity] [minutes]");
+                    return;
+                }
+                SystemType type = w.atmosphere.type(args[2]);
+                var random = ThreadLocalRandom.current();
+                double radius = args.length > 3 ? parseDouble(args[3], 0) : Shapes.pick(random, type.radius());
+                double peak = args.length > 4 ? parseDouble(args[4], 0) : Shapes.pick(random, type.intensity());
+                double minutes = args.length > 5 ? parseDouble(args[5], 0) : Shapes.pick(random, type.lifeMinutes());
+                if (radius < 16 || peak <= 0 || minutes <= 0) {
+                    error(p, "Radius must be at least 16, intensity and minutes positive.");
+                    return;
+                }
+                var made = new WeatherSystem(type, l.getX(), l.getZ(), radius, peak, minutes * 60);
+                made.age = made.lifeSeconds * 0.2;     // past the build-up, at full strength
+                w.atmosphere.systems().add(made);
+                ok(p, "Spawned " + describe(made, l) + ". It drifts with the wind; /uw wind set 0 0 to hold it still.");
+            }
+            case "clear" -> {
+                int n = w.atmosphere.systems().size();
+                w.atmosphere.clear();
+                ok(p, "Removed " + n + " systems. New ones form at the next atmosphere tick unless timescale is 0.");
+            }
+            default -> error(p, "Usage: /uw system <here|list|spawn|clear>");
+        }
+    }
+
+    private static String describe(WeatherSystem s, Location from) {
+        double d = Math.hypot(s.x - from.getX(), s.z - from.getZ());
+        return String.format(Locale.ROOT, "#%d %s at %d %d (%.0f blocks %s), r %.0f, strength %.2f, %s left, moving %.1f b/s %s",
+            s.id, s.type.key(), Math.round(s.x), Math.round(s.z), d, Vec.compass(new Vec(s.x - from.getX(), s.z - from.getZ()).heading()),
+            s.radius, s.strength(), Durations.format((long) ((s.lifeSeconds - s.age) * 1000)), s.velocity.length(),
+            Vec.compass(s.velocity.heading()));
+    }
+
+    private void wind(Player p, WorldWeather w, String[] args) {
+        String op = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "show";
+        switch (op) {
+            case "set" -> {
+                if (args.length < 4) {
+                    error(p, "Usage: /uw wind set <from-degrees> <strength>  (0 north, 90 east; strength 0..1.5)");
+                    return;
+                }
+                double from = parseDouble(args[2], 270), strength = parseDouble(args[3], 0.5);
+                w.atmosphere.windOverride(Vec.fromCompass(from).times(strength));
+                ok(p, "Prevailing wind held at " + strength + " from " + from + "°. /uw wind reset to release.");
+            }
+            case "reset" -> {
+                w.atmosphere.windOverride(null);
+                ok(p, "Prevailing wind follows the climate again.");
+            }
+            default -> {
+                Vec prevailing = w.atmosphere.prevailing(p.getLocation().getX(), p.getLocation().getZ(), w.seconds);
+                info(p, String.format(Locale.ROOT, "Prevailing %.2f from %s%s", prevailing.length(), Vec.compass(prevailing.heading() + 180),
+                    w.atmosphere.windOverride() != null ? " (override)" : ""));
+            }
+        }
+    }
+
+    private void fog(Player p, String[] args) {
+        if (args.length < 2 || args[1].equalsIgnoreCase("auto")) {
+            plugin.players().fogOverride(p, null);
+            ok(p, "Fog follows the weather again.");
+            return;
+        }
+        if (args[1].equalsIgnoreCase("off")) {
+            plugin.players().fogOverride(p, FogChoice.NONE);
+            ok(p, "Fog off for you. /uw fog auto to restore.");
+            return;
+        }
+        Settings.FogProfile profile = service().settings().fog.profiles().get(args[1]);
+        if (profile == null) {
+            error(p, "Profiles: " + String.join(", ", service().settings().fog.profiles().keySet()) + ", off, auto");
+            return;
+        }
+        double density = args.length > 2 ? Shapes.clamp01(parseDouble(args[2], 0.8)) : 0.8;
+        plugin.players().fogOverride(p, new FogChoice(profile.key(), density, "override"));
+        ok(p, "Showing " + profile.key() + " fog at " + density + ". /uw fog auto to restore.");
+    }
+
+    private void event(Player p, WorldWeather w, String[] args) {
+        String op = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "status";
+        var events = service().events();
+        switch (op) {
+            case "list" -> {
+                long now = System.currentTimeMillis();
+                for (EventType t : events.types()) {
+                    long cd = service().data().cooldownUntil(w.world.getName(), t.key) - now;
+                    info(p, t.key + (t.enabled ? "" : " (disabled)") + ", weight " + t.weight + " × season "
+                        + w.date(service().settings().calendar).season().event(t.key) + (cd > 0 ? ", cooldown " + Durations.format(cd) : ""));
+                }
+            }
+            case "start" -> {
+                EventType t = args.length > 2 ? events.type(args[2]) : null;
+                if (t == null) {
+                    error(p, "Usage: /uw event start <" + String.join("|", events.types().stream().map(e -> e.key).toList()) + "> [natural]");
+                    return;
+                }
+                boolean natural = args.length > 3 && args[3].equalsIgnoreCase("natural");
+                EventType.Target target = natural ? t.pickTarget(service(), w, ThreadLocalRandom.current())
+                    : t.forcedTarget(service(), w, p.getLocation());
+                if (target == null) {
+                    error(p, t.key + " cannot start naturally right now (time of day, belt, region, coast or volcano).");
+                    return;
+                }
+                ActiveEvent e = events.start(t, w, target, !natural);
+                if (e == null) error(p, "Another plugin cancelled " + t.key + ".");
+                else ok(p, "Started " + t.key + " for " + Durations.format(e.durationTicks * 50)
+                    + (e.center != null ? " at " + e.center.getBlockX() + " " + e.center.getBlockZ() + ", radius " + Math.round(e.radius) : " world-wide") + ".");
+            }
+            case "stop" -> {
+                String key = args.length > 2 && !args[2].equalsIgnoreCase("all") ? args[2] : null;
+                ok(p, "Stopped " + events.stop(w.world, key) + " event(s).");
+            }
+            default -> {
+                var active = events.active(w.world);
+                if (active.isEmpty()) info(p, "No events running in " + w.world.getName() + ".");
+                for (ActiveEvent e : active)
+                    info(p, e.key() + ": " + Durations.format(e.remainingTicks() * 50) + " left"
+                        + (e.center != null ? ", at " + e.center.getBlockX() + " " + e.center.getBlockZ() + " r " + Math.round(e.radius) : ", world-wide"));
+            }
+        }
+    }
+
+    private void volcano(Player p, String[] args) {
+        String op = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "list";
+        String world = p.getWorld().getName();
+        var list = new ArrayList<>(service().data().volcanoes(world));
+        Location l = p.getLocation();
+        switch (op) {
+            case "add" -> {
+                double radius = args.length > 2 ? parseDouble(args[2], 0) : 0;
+                list.add(new DataStore.Volcano(l.getBlockX(), l.getBlockZ(), radius));
+                service().data().volcanoes(world, list);
+                service().data().saveIfDirty();
+                ok(p, "Volcano registered at " + l.getBlockX() + " " + l.getBlockZ() + ". Stand on the crater when adding.");
+            }
+            case "remove" -> {
+                DataStore.Volcano near = list.stream().min(Comparator.comparingDouble(v -> Math.hypot(v.x() - l.getX(), v.z() - l.getZ()))).orElse(null);
+                if (near == null || Math.hypot(near.x() - l.getX(), near.z() - l.getZ()) > 64) {
+                    error(p, "No volcano within 64 blocks.");
+                    return;
+                }
+                list.remove(near);
+                service().data().volcanoes(world, list);
+                service().data().saveIfDirty();
+                ok(p, "Removed the volcano at " + near.x() + " " + near.z() + ".");
+            }
+            default -> {
+                if (list.isEmpty()) info(p, "No volcanoes in " + world + ". /uw volcano add while standing on a crater.");
+                for (DataStore.Volcano v : list) info(p, "Volcano at " + v.x() + " " + v.z() + (v.radius() > 0 ? ", radius " + v.radius() : ""));
+            }
+        }
+    }
+
+    /** In-game checks for the test protocol (docs/TEST_PROTOCOL.md, section 0). */
+    private void selftest(Player p, WorldWeather w) {
+        int fails = 0;
+        Settings st = service().settings();
+        fails += check(p, w != null, "World is simulated", "add " + p.getWorld().getName() + " to worlds in config.yml");
+        if (w == null) return;
+        fails += check(p, !st.systemTypes.isEmpty(), st.systemTypes.size() + " system types", "climate.yml systems is empty");
+        fails += check(p, st.calendar.yearLength() > 0, st.calendar.seasons().size() + " seasons, year " + st.calendar.yearLength() + " days", "no seasons");
+        fails += check(p, st.fog.profiles().containsKey("mist"), st.fog.profiles().size() + " fog profiles incl. mist", "fog.profiles needs mist");
+        info(p, service().climate().hasMap() ? "Natural Resources map: connected" : "Natural Resources map: not installed (biome fallback)");
+        Snapshot s = service().snapshot(w, p.getLocation(), true);
+        fails += check(p, Double.isFinite(s.temperature().total()) && s.temperature().total() > -80 && s.temperature().total() < 80,
+            String.format(Locale.ROOT, "Temperature %.1f°C", s.temperature().total()), "temperature out of range");
+        // A test shower on the player must produce rain here.
+        SystemType shower = w.atmosphere.types().stream().filter(t -> t.precipitation() > 0).findFirst().orElse(null);
+        if (shower != null) {
+            var test = new WeatherSystem(shower, p.getLocation().getX(), p.getLocation().getZ(), 200, 1, 600);
+            test.age = 300;
+            w.atmosphere.systems().add(test);
+            double precip = w.atmosphere.sample(p.getLocation().getX(), p.getLocation().getZ(), w.seconds).precipitation();
+            w.atmosphere.systems().remove(test);
+            fails += check(p, precip > 0, String.format(Locale.ROOT, "Test %s gives precipitation %.2f%s", shower.key(), precip,
+                precip < st.thresholds.rain() ? " (below the rain threshold: a dry region)" : ""), "a system on you gave no precipitation");
+        }
+        int calOk = 0;
+        Calendar cal = st.calendar;
+        for (int i = 0; i < cal.seasons().size(); i++) if (cal.date(cal.seasonStart(i) * Calendar.TICKS_PER_DAY, 0).seasonIndex() == i) calOk++;
+        fails += check(p, calOk == cal.seasons().size(), "Calendar maps every season start", "calendar season starts are off");
+        for (EventType t : service().events().types()) {
+            if (!t.enabled) continue;
+            boolean volcano = t.key.equals("volcanic_eruption");
+            if (volcano && service().data().volcanoes(w.world.getName()).isEmpty())
+                info(p, "  ! volcanic_eruption: no volcanoes registered (/uw volcano add); forced starts use your position");
+        }
+        double wheat = plugin.growth().factor(Material.WHEAT, p.getLocation().getBlock());
+        fails += check(p, wheat >= 0 && wheat <= 1, String.format(Locale.ROOT, "Wheat growth factor %.2f", wheat), "growth factor out of range");
+        if (fails == 0) ok(p, "Self-test passed.");
+        else error(p, "Self-test: " + fails + " failure(s).");
+    }
+
+    private static int check(Player p, boolean pass, String what, String fix) {
+        p.sendMessage(Component.text((pass ? "  ✔ " : "  ✘ ") + what + (pass ? "" : ": " + fix), pass ? NamedTextColor.GREEN : NamedTextColor.RED));
+        return pass ? 0 : 1;
+    }
+
+    private static int parseInt(String s, int fallback) {
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static double parseDouble(String s, double fallback) {
+        try {
+            return Double.parseDouble(s);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        Stream<String> opts = Stream.empty();
+        boolean admin = sender.hasPermission("ucucraftweather.admin");
+        if (args.length == 1) opts = admin ? SUBS.stream() : Stream.of("info");
+        else if (admin) {
+            String sub = args[0].toLowerCase(Locale.ROOT);
+            Settings st = service().settings();
+            if (args.length == 2) opts = switch (sub) {
+                case "debug" -> Stream.of("on", "off");
+                case "season" -> Stream.of("info", "set", "skip");
+                case "system" -> Stream.of("here", "list", "spawn", "clear");
+                case "wind" -> Stream.of("show", "set", "reset");
+                case "fog" -> Stream.concat(st.fog.profiles().keySet().stream(), Stream.of("off", "auto"));
+                case "event" -> Stream.of("status", "list", "start", "stop");
+                case "volcano" -> Stream.of("list", "add", "remove");
+                case "timescale" -> Stream.of("1", "10", "60", "0");
+                default -> Stream.empty();
+            };
+            else if (args.length == 3) opts = switch (sub + " " + args[1].toLowerCase(Locale.ROOT)) {
+                case "season set" -> st.calendar.seasons().stream().map(Season::key);
+                case "system spawn" -> st.systemTypes.stream().map(SystemType::key);
+                case "event start", "event stop" -> service().events().types().stream().map(t -> t.key);
+                default -> Stream.empty();
+            };
+            else if (args.length == 4 && args[0].equalsIgnoreCase("event") && args[1].equalsIgnoreCase("start"))
+                opts = Stream.of("natural");
+        }
+        String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
+        return new ArrayList<>(opts.filter(s -> s.toLowerCase(Locale.ROOT).startsWith(prefix)).toList());
+    }
+
+    private static void ok(CommandSender to, String text) {
+        to.sendMessage(Component.text(text, NamedTextColor.GREEN));
+    }
+
+    private static void info(CommandSender to, String text) {
+        to.sendMessage(Component.text(text, NamedTextColor.GRAY));
+    }
+
+    private static void error(CommandSender to, String text) {
+        to.sendMessage(Component.text(text, NamedTextColor.RED));
+    }
+}

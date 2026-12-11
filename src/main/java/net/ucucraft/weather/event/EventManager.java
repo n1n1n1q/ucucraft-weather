@@ -1,0 +1,234 @@
+package net.ucucraft.weather.event;
+
+import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.logging.Logger;
+import net.ucucraft.weather.WeatherService;
+import net.ucucraft.weather.api.WeatherEventEndEvent;
+import net.ucucraft.weather.api.WeatherEventStartEvent;
+import net.ucucraft.weather.events.*;
+import net.ucucraft.weather.model.Season;
+import net.ucucraft.weather.model.Vec;
+import net.ucucraft.weather.util.Specs;
+import net.ucucraft.weather.world.FogChoice;
+import net.ucucraft.weather.world.WorldWeather;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+
+/** Schedules, runs and ends events; answers what active events do at a point. */
+public final class EventManager implements Listener {
+    /** Server ticks between event updates. */
+    public static final int TICK = 5;
+
+    private final WeatherService service;
+    private final Logger log;
+    private Map<String, EventType> types = Map.of();
+    private final Map<World, List<ActiveEvent>> active = new HashMap<>();
+    private boolean schedulerEnabled;
+    private long checkInterval, minGap;
+    private double chance;
+    private int maxConcurrent;
+    private long nextCheck;
+
+    public EventManager(WeatherService service, Logger log) {
+        this.service = service;
+        this.log = log;
+    }
+
+    public void configure(YamlConfiguration events) {
+        schedulerEnabled = events.getBoolean("scheduler.enabled", true);
+        checkInterval = Specs.duration(events, "scheduler.check-interval", 60_000);
+        chance = events.getDouble("scheduler.chance-per-check", 0.15);
+        minGap = Specs.duration(events, "scheduler.min-gap", 15 * 60_000L);
+        maxConcurrent = Math.max(1, events.getInt("scheduler.max-concurrent", 2));
+        var loaded = new LinkedHashMap<String, EventType>();
+        ConfigurationSection root = events.getConfigurationSection("events");
+        if (root != null) for (String key : root.getKeys(false)) {
+            ConfigurationSection c = root.getConfigurationSection(key);
+            if (c == null) continue;
+            EventType type = switch (key) {
+                case "solar_eclipse" -> new SolarEclipse.Type(key, c, log);
+                case "volcanic_eruption" -> new VolcanicEruption.Type(key, c, log);
+                case "tsunami" -> new Tsunami.Type(key, c, log);
+                case "heat_wave", "cold_snap" -> new TemperatureAnomaly.Type(key, c, log);
+                case "sandstorm" -> new Sandstorm.Type(key, c, log);
+                case "aurora" -> new Aurora.Type(key, c, log);
+                case "meteor_shower" -> new MeteorShower.Type(key, c, log);
+                default -> {
+                    log.warning("events." + key + ": unknown event (known: solar_eclipse, volcanic_eruption, tsunami, "
+                        + "heat_wave, cold_snap, sandstorm, aurora, meteor_shower)");
+                    yield null;
+                }
+            };
+            if (type != null) loaded.put(key, type);
+        }
+        types = loaded;
+    }
+
+    public Collection<EventType> types() {
+        return types.values();
+    }
+
+    public EventType type(String key) {
+        return types.get(key);
+    }
+
+    public List<ActiveEvent> active(World world) {
+        return active.getOrDefault(world, List.of());
+    }
+
+    /** Every TICK server ticks. */
+    public void tick() {
+        for (var list : active.values()) {
+            var it = list.iterator();
+            while (it.hasNext()) {
+                ActiveEvent e = it.next();
+                try {
+                    e.tick(TICK);
+                } catch (RuntimeException ex) {
+                    log.severe("Event " + e.key() + " failed and was stopped: " + ex);
+                    ex.printStackTrace();
+                    e.age = e.durationTicks;
+                }
+                if (e.finished()) {
+                    it.remove();
+                    finish(e);
+                }
+            }
+        }
+        long now = System.currentTimeMillis();
+        if (schedulerEnabled && now >= nextCheck) {
+            nextCheck = now + checkInterval;
+            for (WorldWeather w : service.worlds()) maybeStart(w, now);
+        }
+    }
+
+    private void maybeStart(WorldWeather w, long now) {
+        var random = ThreadLocalRandom.current();
+        if (w.world.getPlayers().isEmpty() || active(w.world).size() >= maxConcurrent) return;
+        if (now - service.data().lastEventEnd(w.world.getName()) < minGap) return;
+        if (random.nextDouble() >= chance) return;
+        Season season = w.date(service.settings().calendar).season();
+        var candidates = new ArrayList<EventType>();
+        var weights = new ArrayList<Double>();
+        for (EventType t : types.values()) {
+            if (!t.enabled || running(w.world, t.key) || now < service.data().cooldownUntil(w.world.getName(), t.key)) continue;
+            double weight = t.weight * season.event(t.key);
+            if (weight > 0) {
+                candidates.add(t);
+                weights.add(weight);
+            }
+        }
+        // Up to three picks: an event may have no valid target right now.
+        for (int attempt = 0; attempt < 3 && !candidates.isEmpty(); attempt++) {
+            double total = weights.stream().mapToDouble(Double::doubleValue).sum(), pick = random.nextDouble(total);
+            int i = 0;
+            while (i < candidates.size() - 1 && (pick -= weights.get(i)) >= 0) i++;
+            EventType t = candidates.remove(i);
+            weights.remove(i);
+            EventType.Target target = t.pickTarget(service, w, random);
+            if (target != null && start(t, w, target, false) != null) return;
+        }
+    }
+
+    public boolean running(World world, String key) {
+        return active(world).stream().anyMatch(e -> e.key().equals(key));
+    }
+
+    /** Starts an event. Returns null if cancelled by another plugin. */
+    public ActiveEvent start(EventType type, WorldWeather w, EventType.Target target, boolean forced) {
+        var random = ThreadLocalRandom.current();
+        long millis = type.duration[1] > type.duration[0] ? random.nextLong(type.duration[0], type.duration[1] + 1) : type.duration[0];
+        var start = new WeatherEventStartEvent(w.world, type.key, target.center(), target.center() == null ? 0 : type.radius(), millis);
+        Bukkit.getPluginManager().callEvent(start);
+        if (start.isCancelled()) return null;
+        ActiveEvent e = type.create(service, w, target, Math.max(TICK, millis / 50));
+        if (e == null) return null;
+        e.start();
+        active.computeIfAbsent(w.world, k -> new ArrayList<>()).add(e);
+        log.info("Event " + type.key + " started in " + w.world.getName() + (target.center() == null ? "" : " at "
+            + target.center().getBlockX() + " " + target.center().getBlockZ()) + (forced ? " (forced)" : ""));
+        return e;
+    }
+
+    private void finish(ActiveEvent e) {
+        try {
+            e.end();
+        } catch (RuntimeException ex) {
+            log.severe("Event " + e.key() + " failed while ending: " + ex);
+        }
+        long now = System.currentTimeMillis();
+        service.data().cooldownUntil(e.world.getName(), e.key(), now + e.type.cooldown);
+        service.data().lastEventEnd(e.world.getName(), now);
+        Bukkit.getPluginManager().callEvent(new WeatherEventEndEvent(e.world, e.key(), e.center));
+    }
+
+    /** Stops events of a key (or all with null) in a world. Returns how many stopped. */
+    public int stop(World world, String key) {
+        var list = active.get(world);
+        if (list == null) return 0;
+        int n = 0;
+        var it = list.iterator();
+        while (it.hasNext()) {
+            ActiveEvent e = it.next();
+            if (key == null || e.key().equals(key)) {
+                it.remove();
+                finish(e);
+                n++;
+            }
+        }
+        return n;
+    }
+
+    public void stopAll() {
+        for (World w : new ArrayList<>(active.keySet())) stop(w, null);
+    }
+
+    public double temperature(World world, double x, double z) {
+        double sum = 0;
+        for (ActiveEvent e : active(world)) if (e.covers(x, z)) sum += e.temperature(x, z);
+        return sum;
+    }
+
+    public FogChoice fog(World world, double x, double z) {
+        FogChoice best = null;
+        for (ActiveEvent e : active(world)) {
+            FogChoice f = e.covers(x, z) ? e.fog(x, z) : null;
+            if (f != null && (best == null || f.density() > best.density())) best = f;
+        }
+        return best;
+    }
+
+    public Vec wind(World world, double x, double z) {
+        Vec sum = null;
+        for (ActiveEvent e : active(world)) {
+            Vec v = e.covers(x, z) ? e.wind(x, z) : null;
+            if (v != null) sum = sum == null ? v : sum.plus(v);
+        }
+        return sum;
+    }
+
+    public List<String> at(Location loc) {
+        var out = new ArrayList<String>();
+        for (ActiveEvent e : active(loc.getWorld())) if (e.covers(loc.getX(), loc.getZ())) out.add(e.key());
+        return out;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSpawn(CreatureSpawnEvent event) {
+        for (ActiveEvent e : active(event.getLocation().getWorld())) e.onCreatureSpawn(event);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onChangeBlock(EntityChangeBlockEvent event) {
+        for (ActiveEvent e : active(event.getBlock().getWorld())) e.onEntityChangeBlock(event);
+    }
+}

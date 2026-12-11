@@ -1,0 +1,161 @@
+# World events. Every event fires WeatherEventStartEvent / WeatherEventEndEvent (cancellable
+# start) so other plugins can react, for example UCUCraft Mobs scaling difficulty in an eclipse.
+#
+# Scheduling: every check-interval, if fewer than max-concurrent events run in the world and
+# min-gap has passed since the last one ended, a start is attempted with chance-per-check.
+# The event is picked by weight × the season's multiplier (climate.yml) among events whose
+# conditions hold and whose cooldown has passed.
+#
+# Common keys: enabled, weight, duration [min, max], cooldown, announce (message, title,
+# subtitle; empty to skip), sounds (start / loop / end: key, volume, pitch; loop also interval).
+# Sound keys may name resource-pack sounds, such as ucucraft:weather.rumble.
+
+scheduler:
+  enabled: true
+  check-interval: 60s
+  chance-per-check: 0.15
+  min-gap: 15m
+  max-concurrent: 2
+
+events:
+  solar_eclipse:
+    enabled: true
+    weight: 1
+    duration: [3m, 5m]
+    cooldown: 6h
+    # Global, daytime only. The sky darkens for every player in the world.
+    darken: 20s
+    temperature: -4
+    announce: {message: "<gray>The sun is going dark…", title: "<dark_gray>Solar Eclipse", subtitle: "<gray>Monsters stir in the gloom"}
+    sounds:
+      start: {key: minecraft:block.beacon.deactivate, volume: 1.0, pitch: 0.5}
+      loop: {key: minecraft:ambient.cave, volume: 0.6, pitch: 0.7, interval: 25s}
+      end: {key: minecraft:block.beacon.activate, volume: 0.8, pitch: 0.8}
+    # Hostile mobs appear near exposed players, protected from burning, and get stronger.
+    mobs:
+      enabled: true
+      interval: 20s
+      per-player: 2
+      distance: [16, 32]
+      types: [ZOMBIE, SKELETON, SPIDER, HUSK, STRAY]
+      effects: [{type: strength, amplifier: 0}, {type: speed, amplifier: 0}, {type: fire_resistance, amplifier: 0}]
+      # Effects also apply to hostile mobs spawning naturally during the eclipse.
+      buff-natural: true
+
+  volcanic_eruption:
+    enabled: true
+    weight: 1
+    duration: [2m, 4m]
+    cooldown: 4h
+    # Erupts at a registered volcano (/uw volcano add) with a player within radius × 2.
+    radius: 120
+    ash-radius: 400
+    warning: 30s
+    temperature: 5
+    shake: true
+    bombs:
+      per-second: 3
+      speed: [0.8, 1.6]
+      damage: 6
+      damage-radius: 3
+      # true: lava bombs set fire where they land. Blocks are never broken.
+      fire: false
+    announce: {message: "<red>The ground trembles. The volcano is waking!", title: "<red>Eruption", subtitle: "<gold>Ash falls across the land"}
+    sounds:
+      start: {key: minecraft:entity.warden.heartbeat, volume: 1.5, pitch: 0.5}
+      loop: {key: minecraft:entity.generic.explode, volume: 1.2, pitch: 0.5, interval: 4s}
+      end: {key: minecraft:block.fire.extinguish, volume: 1.0, pitch: 0.6}
+
+  tsunami:
+    enabled: true
+    weight: 0.6
+    duration: [40s, 60s]
+    cooldown: 6h
+    # Hits a coast near a random player standing low by the sea.
+    warning: 20s
+    radius: 120
+    max-height: 72
+    wave-speed: 25
+    knockback: 1.6
+    damage: 4
+    effects: [{type: slowness, amplifier: 1}]
+    announce: {message: "<aqua>The sea draws back from the shore…", title: "<dark_aqua>Tsunami", subtitle: "<aqua>Get to high ground!"}
+    sounds:
+      start: {key: minecraft:ambient.underwater.enter, volume: 1.2, pitch: 0.5}
+      loop: {key: minecraft:item.trident.riptide_3, volume: 1.5, pitch: 0.5, interval: 2s}
+      end: {key: minecraft:ambient.underwater.exit, volume: 1.0, pitch: 0.7}
+
+  heat_wave:
+    enabled: true
+    weight: 1
+    duration: [10m, 20m]
+    cooldown: 2h
+    radius: 1500
+    temperature: 9
+    belts: [cool_temperate, temperate, warm_temperate, subtropical, tropical]
+    announce: {message: "<gold>A heat wave settles over the land.", title: "", subtitle: ""}
+    sounds:
+      start: {key: minecraft:block.fire.ambient, volume: 1.0, pitch: 0.6}
+
+  cold_snap:
+    enabled: true
+    weight: 1
+    duration: [10m, 20m]
+    cooldown: 2h
+    radius: 1500
+    temperature: -12
+    belts: [subarctic, boreal, cool_temperate, temperate, warm_temperate]
+    announce: {message: "<aqua>A bitter cold snap sweeps in.", title: "", subtitle: ""}
+    sounds:
+      start: {key: minecraft:block.powder_snow.step, volume: 1.0, pitch: 0.5}
+
+  sandstorm:
+    enabled: true
+    weight: 1
+    duration: [4m, 8m]
+    cooldown: 90m
+    radius: 600
+    # Where it can start: these regions (Natural Resources), or these biomes.
+    regions: [dunesea, sunscar, aurum]
+    biomes: [minecraft:desert, minecraft:badlands, minecraft:eroded_badlands, minecraft:wooded_badlands]
+    wind: 1.2
+    effects: [{type: slowness, amplifier: 0}]
+    announce: {message: "<gold>A wall of sand rolls across the dunes.", title: "<gold>Sandstorm", subtitle: ""}
+    sounds:
+      start: {key: minecraft:entity.husk.ambient, volume: 0.8, pitch: 0.5}
+      loop: {key: minecraft:item.elytra.flying, volume: 0.6, pitch: 0.8, interval: 6s}
+
+  aurora:
+    enabled: true
+    weight: 1.5
+    duration: [6m, 10m]
+    cooldown: 90m
+    radius: 2000
+    belts: [polar, subarctic, boreal]
+    # Night only. Ribbons of light high in the sky.
+    height: [30, 55]
+    colors: ["#5CFFB0", "#3FD0FF", "#B56CFF", "#7CFF6B"]
+    effects: []
+    announce: {message: "<green>Lights dance across the northern sky.", title: "", subtitle: ""}
+    sounds:
+      loop: {key: minecraft:block.amethyst_block.chime, volume: 0.6, pitch: 0.6, interval: 8s}
+
+  meteor_shower:
+    enabled: true
+    weight: 1
+    duration: [5m, 8m]
+    cooldown: 3h
+    # Global, night only. Streaks across the sky; now and then one lands near a player.
+    streaks-per-second: 2
+    impacts:
+      chance-per-minute: 0.15
+      distance: [20, 60]
+      damage: 0
+      loot:
+        - {material: IRON_NUGGET, amount: [3, 9], weight: 6}
+        - {material: GOLD_NUGGET, amount: [2, 6], weight: 3}
+        - {material: AMETHYST_SHARD, amount: [1, 3], weight: 2}
+        - {material: NETHERITE_SCRAP, amount: 1, weight: 0.2}
+    announce: {message: "<yellow>Shooting stars streak across the night sky.", title: "", subtitle: ""}
+    sounds:
+      loop: {key: minecraft:entity.firework_rocket.launch, volume: 0.4, pitch: 0.6, interval: 5s}

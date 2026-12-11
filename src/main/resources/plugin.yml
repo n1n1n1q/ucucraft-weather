@@ -1,0 +1,21 @@
+name: UcucraftWeather
+main: net.ucucraft.weather.WeatherPlugin
+version: '${version}'
+api-version: '26.4'
+author: Ucucraft
+description: Regional seasons, moving weather systems, temperature, fog, wind and world events.
+softdepend: [UcucraftNaturalResources, PlaceholderAPI]
+
+commands:
+  uweather:
+    description: Weather info, debug HUD and test commands.
+    usage: /uweather <info|temp|debug|season|system|wind|fog|event|volcano|timescale|selftest|reload>
+    aliases: [uw]
+
+permissions:
+  ucucraftweather.info:
+    description: /uw info, the weather where you stand.
+    default: true
+  ucucraftweather.admin:
+    description: Every /uw command, including test and debug commands.
+    default: op

@@ -1,0 +1,73 @@
+package net.ucucraft.weather.event;
+
+import java.util.List;
+import java.util.random.RandomGenerator;
+import java.util.logging.Logger;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.title.Title;
+import net.ucucraft.weather.WeatherService;
+import net.ucucraft.weather.util.Specs;
+import net.ucucraft.weather.util.Specs.EffectSpec;
+import net.ucucraft.weather.util.Specs.SoundSpec;
+import net.ucucraft.weather.world.WorldWeather;
+import org.bukkit.Location;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
+
+/** A configured kind of event: decides where it can start and creates running instances. */
+public abstract class EventType {
+    /** Where an event starts; center null for a world-wide event. */
+    public record Target(Location center) {}
+
+    public final String key;
+    protected final ConfigurationSection config;
+    public final boolean enabled;
+    public final double weight;
+    public final long[] duration;
+    public final long cooldown;
+    public final SoundSpec startSound, loopSound, endSound;
+    private final String message, title, subtitle;
+
+    protected EventType(String key, ConfigurationSection config, Logger log) {
+        this.key = key;
+        this.config = config;
+        this.enabled = config.getBoolean("enabled", true);
+        this.weight = Math.max(0, config.getDouble("weight", 1));
+        this.duration = Specs.durationRange(config.get("duration"), 120_000);
+        this.cooldown = Specs.duration(config, "cooldown", 3_600_000);
+        this.startSound = Specs.sound(config, "sounds.start", log);
+        this.loopSound = Specs.sound(config, "sounds.loop", log);
+        this.endSound = Specs.sound(config, "sounds.end", log);
+        this.message = config.getString("announce.message", "");
+        this.title = config.getString("announce.title", "");
+        this.subtitle = config.getString("announce.subtitle", "");
+    }
+
+    /** Target for a natural start now, or null if the event cannot start. */
+    public abstract Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random);
+
+    /** Target for a forced start (command) at a location; world-wide events ignore it. */
+    public Target forcedTarget(WeatherService service, WorldWeather world, Location at) {
+        return new Target(at);
+    }
+
+    public abstract ActiveEvent create(WeatherService service, WorldWeather world, Target target, long durationTicks);
+
+    /** Radius for API and display; 0 for world-wide events. */
+    public double radius() {
+        return config.getDouble("radius", 0);
+    }
+
+    public void announce(Player player) {
+        var mm = MiniMessage.miniMessage();
+        if (!message.isBlank()) player.sendMessage(mm.deserialize(message));
+        if (!title.isBlank() || !subtitle.isBlank())
+            player.showTitle(Title.title(title.isBlank() ? Component.empty() : mm.deserialize(title),
+                subtitle.isBlank() ? Component.empty() : mm.deserialize(subtitle)));
+    }
+
+    protected List<EffectSpec> effects(String path, Logger log) {
+        return Specs.effects(config.getMapList(path), "events." + key + "." + path, log);
+    }
+}

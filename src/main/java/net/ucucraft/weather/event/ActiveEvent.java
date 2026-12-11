@@ -1,0 +1,134 @@
+package net.ucucraft.weather.event;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.ucucraft.weather.WeatherService;
+import net.ucucraft.weather.model.Shapes;
+import net.ucucraft.weather.model.Vec;
+import net.ucucraft.weather.world.FogChoice;
+import net.ucucraft.weather.world.WorldWeather;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+
+/** A running event. Ticked by the EventManager every {@link EventManager#TICK} server ticks. */
+public abstract class ActiveEvent {
+    protected final EventType type;
+    protected final WeatherService service;
+    protected final WorldWeather weather;
+    public final World world;
+    /** Centre, or null for world-wide events. */
+    public final Location center;
+    public final double radius;
+    public final long durationTicks;
+    protected long age;
+    private long lastLoop = Long.MIN_VALUE;
+
+    protected ActiveEvent(EventType type, WeatherService service, WorldWeather weather, Location center, double radius,
+                          long durationTicks) {
+        this.type = type;
+        this.service = service;
+        this.weather = weather;
+        this.world = weather.world;
+        this.center = center;
+        this.radius = radius;
+        this.durationTicks = durationTicks;
+    }
+
+    public String key() {
+        return type.key;
+    }
+
+    public long age() {
+        return age;
+    }
+
+    public long remainingTicks() {
+        return Math.max(0, durationTicks - age);
+    }
+
+    public boolean finished() {
+        return age >= durationTicks;
+    }
+
+    /** Announces and plays the start sound to the audience. Override to add more; call super. */
+    public void start() {
+        for (Player p : audience()) {
+            type.announce(p);
+            if (type.startSound != null) type.startSound.play(p);
+        }
+    }
+
+    public final void tick(int ticks) {
+        age += ticks;
+        if (type.loopSound != null && type.loopSound.intervalMillis() > 0) {
+            long now = System.currentTimeMillis();
+            if (now - lastLoop >= type.loopSound.intervalMillis()) {
+                lastLoop = now;
+                for (Player p : audience()) type.loopSound.play(p, soundAt(p));
+            }
+        }
+        update(ticks);
+    }
+
+    /** Where a loop sound comes from for a player: the centre if close enough, else the player. */
+    protected Location soundAt(Player p) {
+        return center != null && p.getLocation().distanceSquared(center) < 64 * 64 ? center : p.getLocation();
+    }
+
+    protected abstract void update(int ticks);
+
+    /** Cleans up. Override to undo changes; call super for the end sound. */
+    public void end() {
+        if (type.endSound != null) for (Player p : audience()) type.endSound.play(p);
+    }
+
+    /** Temperature offset this event adds at a point. */
+    public double temperature(double x, double z) {
+        return 0;
+    }
+
+    /** Fog this event brings at a point, or null. */
+    public FogChoice fog(double x, double z) {
+        return null;
+    }
+
+    /** Wind this event adds at a point, or null. */
+    public Vec wind(double x, double z) {
+        return null;
+    }
+
+    public void onCreatureSpawn(CreatureSpawnEvent event) {}
+
+    public void onEntityChangeBlock(EntityChangeBlockEvent event) {}
+
+    public boolean covers(double x, double z) {
+        return center == null || Math.hypot(x - center.getX(), z - center.getZ()) <= radius;
+    }
+
+    /** 0..1 strength at a point: full inside 70% of the radius, fading to the edge. */
+    protected double falloff(double x, double z) {
+        if (center == null) return 1;
+        double d = Math.hypot(x - center.getX(), z - center.getZ());
+        return 1 - Shapes.smoothstep(radius * 0.7, radius, d);
+    }
+
+    /** 0..1 over the event's life: ramps over the first and last 10% (at most 60 s each). */
+    protected double envelope() {
+        double ramp = Math.min(durationTicks * 0.1, 1200);
+        if (ramp <= 0) return 1;
+        return Math.min(Shapes.smoothstep(0, ramp, age), 1 - Shapes.smoothstep(durationTicks - ramp, durationTicks, age));
+    }
+
+    /** Players in the world within 1.2 × radius, or all players in the world for world-wide events. */
+    protected List<Player> audience() {
+        var out = new ArrayList<Player>();
+        double r2 = radius * radius * 1.44;
+        for (Player p : world.getPlayers())
+            if (center == null || p.getLocation().distanceSquared(center.clone().add(0, p.getLocation().getY() - center.getY(), 0)) <= r2)
+                out.add(p);
+        return out;
+    }
+}
