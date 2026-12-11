@@ -7,8 +7,12 @@
 # conditions hold and whose cooldown has passed.
 #
 # Common keys: enabled, weight, duration [min, max], cooldown, announce (message, title,
-# subtitle; empty to skip), sounds (start / loop / end: key, volume, pitch; loop also interval).
-# Sound keys may name resource-pack sounds, such as ucucraft:weather.rumble.
+# subtitle; empty to skip), sounds (start / loop / end and event-specific ones).
+#
+# Sounds: key, fallback, volume, pitch, interval (loops), category, range. key is usually one of
+# the weather pack's sounds (ucucraft_weather:...); players without the pack hear fallback (a
+# vanilla sound) instead. An event with a place plays its sounds from that direction, fading out
+# at range blocks (default 256), so they carry far past vanilla's 16 blocks.
 
 scheduler:
   enabled: true
@@ -23,14 +27,16 @@ events:
     weight: 1
     duration: [3m, 5m]
     cooldown: 6h
-    # Global, daytime only. The sky darkens for every player in the world.
-    darken: 20s
+    # Global, daytime only. Every player's sky and light darken over this time, stars come out,
+    # and at totality the moon covers the sun (the weather pack draws the corona).
+    darken: 40s
     temperature: -4
     announce: {message: "<gray>The sun is going dark…", title: "<dark_gray>Solar Eclipse", subtitle: "<gray>Monsters stir in the gloom"}
     sounds:
-      start: {key: minecraft:block.beacon.deactivate, volume: 1.0, pitch: 0.5}
-      loop: {key: minecraft:ambient.cave, volume: 0.6, pitch: 0.7, interval: 25s}
-      end: {key: minecraft:block.beacon.activate, volume: 0.8, pitch: 0.8}
+      start: {key: "ucucraft_weather:eclipse.start", fallback: minecraft:block.beacon.deactivate, volume: 1.0, pitch: 1.0, category: ambient}
+      loop: {key: "ucucraft_weather:eclipse.ambient", fallback: minecraft:ambient.cave, volume: 0.8, pitch: 1.0, interval: 20s, category: ambient}
+      totality: {key: "ucucraft_weather:eclipse.totality", fallback: minecraft:block.end_portal.spawn, volume: 0.8, pitch: 1.0, category: ambient}
+      end: {key: "ucucraft_weather:eclipse.end", fallback: minecraft:block.beacon.activate, volume: 0.9, pitch: 1.0, category: ambient}
     # Hostile mobs appear near exposed players, protected from burning, and get stronger.
     mobs:
       enabled: true
@@ -47,12 +53,19 @@ events:
     weight: 1
     duration: [2m, 4m]
     cooldown: 4h
-    # Erupts at a registered volcano (/uw volcano add) with a player within radius × 2.
+    # Volcanoes: these, plus any added in game with /uw volcano add (saved in data.yml).
+    # Pyre is the active volcano of the Sundered Sea third_mega map (crater lava lake).
+    volcanoes:
+      - {world: world, x: 2632, z: 3229, radius: 48}
+    # A natural eruption needs a player within trigger-distance of a volcano.
+    trigger-distance: 600
     radius: 120
-    ash-radius: 400
+    # Ash fog and darkened sky reach this far.
+    ash-radius: 600
     warning: 30s
     temperature: 5
     shake: true
+    plume-lightning-per-minute: 6
     bombs:
       per-second: 3
       speed: [0.8, 1.6]
@@ -62,28 +75,43 @@ events:
       fire: false
     announce: {message: "<red>The ground trembles. The volcano is waking!", title: "<red>Eruption", subtitle: "<gold>Ash falls across the land"}
     sounds:
-      start: {key: minecraft:entity.warden.heartbeat, volume: 1.5, pitch: 0.5}
-      loop: {key: minecraft:entity.generic.explode, volume: 1.2, pitch: 0.5, interval: 4s}
-      end: {key: minecraft:block.fire.extinguish, volume: 1.0, pitch: 0.6}
+      start: {key: "ucucraft_weather:eruption.rumble", fallback: minecraft:entity.warden.heartbeat, volume: 1.0, pitch: 1.0, range: 700}
+      rumble: {key: "ucucraft_weather:eruption.rumble", fallback: minecraft:entity.warden.heartbeat, volume: 1.0, pitch: 1.0, range: 700}
+      blast: {key: "ucucraft_weather:eruption.blast", fallback: minecraft:entity.generic.explode, volume: 1.0, pitch: 0.5, range: 900}
+      loop: {key: "ucucraft_weather:eruption.blast", fallback: minecraft:entity.generic.explode, volume: 0.8, pitch: 1.0, interval: 6s, range: 700}
+      lava: {key: "ucucraft_weather:eruption.lava", fallback: minecraft:block.lava.ambient, volume: 1.0, pitch: 1.0, range: 200}
+      bomb: {key: "ucucraft_weather:eruption.bomb", fallback: minecraft:entity.generic.explode, volume: 1.0, pitch: 1.0, range: 160}
+      end: {key: "ucucraft_weather:eruption.end", fallback: minecraft:block.fire.extinguish, volume: 1.0, pitch: 1.0, range: 400}
 
   tsunami:
     enabled: true
     weight: 0.6
     duration: [40s, 60s]
     cooldown: 6h
-    # Hits a coast near a random player standing low by the sea.
+    # Hits a coast near a random player standing low by the sea (within height of sea level).
     warning: 20s
+    # Half the width of the wave front.
     radius: 120
-    max-height: 72
-    wave-speed: 25
-    knockback: 1.6
+    # Crest height above sea level out at sea; it falls as the wave runs inland.
+    height: 14
+    # How far past the target point the wave runs before it dies out.
+    run-up: 90
+    # Where the wave builds during the warning: this far out to sea.
+    start-distance: 110
+    wave-speed: 18
+    # Width of one wave segment (each is one display entity).
+    segment: 10
+    # Inland push per update while inside the wave.
+    push: 0.9
     damage: 4
     effects: [{type: slowness, amplifier: 1}]
     announce: {message: "<aqua>The sea draws back from the shore…", title: "<dark_aqua>Tsunami", subtitle: "<aqua>Get to high ground!"}
     sounds:
-      start: {key: minecraft:ambient.underwater.enter, volume: 1.2, pitch: 0.5}
-      loop: {key: minecraft:item.trident.riptide_3, volume: 1.5, pitch: 0.5, interval: 2s}
-      end: {key: minecraft:ambient.underwater.exit, volume: 1.0, pitch: 0.7}
+      start: {key: "ucucraft_weather:tsunami.warning", fallback: minecraft:ambient.underwater.enter, volume: 1.0, pitch: 1.0, range: 400}
+      loop: {key: "ucucraft_weather:tsunami.warning", fallback: minecraft:block.bubble_column.whirlpool_ambient, volume: 1.0, pitch: 1.0, interval: 4s, range: 400}
+      roar: {key: "ucucraft_weather:tsunami.roar", fallback: minecraft:weather.rain, volume: 1.0, pitch: 0.6, range: 400}
+      crash: {key: "ucucraft_weather:tsunami.crash", fallback: minecraft:entity.player.splash.high_speed, volume: 1.0, pitch: 0.5, range: 300}
+      end: {key: "ucucraft_weather:tsunami.end", fallback: minecraft:ambient.underwater.exit, volume: 1.0, pitch: 1.0, range: 300}
 
   heat_wave:
     enabled: true
@@ -93,9 +121,11 @@ events:
     radius: 1500
     temperature: 9
     belts: [cool_temperate, temperate, warm_temperate, subtropical, tropical]
+    # A pale heat haze on the horizon.
+    fog: {profile: haze, density: 0.35}
     announce: {message: "<gold>A heat wave settles over the land.", title: "", subtitle: ""}
     sounds:
-      start: {key: minecraft:block.fire.ambient, volume: 1.0, pitch: 0.6}
+      start: {key: "ucucraft_weather:heat_wave.start", fallback: minecraft:block.fire.ambient, volume: 1.0, pitch: 1.0, category: ambient}
 
   cold_snap:
     enabled: true
@@ -105,9 +135,10 @@ events:
     radius: 1500
     temperature: -12
     belts: [subarctic, boreal, cool_temperate, temperate, warm_temperate]
+    fog: {profile: snow_haze, density: 0.3}
     announce: {message: "<aqua>A bitter cold snap sweeps in.", title: "", subtitle: ""}
     sounds:
-      start: {key: minecraft:block.powder_snow.step, volume: 1.0, pitch: 0.5}
+      start: {key: "ucucraft_weather:cold_snap.start", fallback: minecraft:block.powder_snow.step, volume: 1.0, pitch: 1.0, category: ambient}
 
   sandstorm:
     enabled: true
@@ -122,8 +153,8 @@ events:
     effects: [{type: slowness, amplifier: 0}]
     announce: {message: "<gold>A wall of sand rolls across the dunes.", title: "<gold>Sandstorm", subtitle: ""}
     sounds:
-      start: {key: minecraft:entity.husk.ambient, volume: 0.8, pitch: 0.5}
-      loop: {key: minecraft:item.elytra.flying, volume: 0.6, pitch: 0.8, interval: 6s}
+      start: {key: "ucucraft_weather:sandstorm.gust", fallback: minecraft:entity.husk.ambient, volume: 1.0, pitch: 0.6}
+      loop: {key: "ucucraft_weather:sandstorm.wind", fallback: minecraft:item.elytra.flying, volume: 0.9, pitch: 1.0, interval: 6s}
 
   aurora:
     enabled: true
@@ -132,21 +163,24 @@ events:
     cooldown: 90m
     radius: 2000
     belts: [polar, subarctic, boreal]
-    # Night only. Ribbons of light high in the sky.
-    height: [30, 55]
+    # Night only. The sky turns deep green (every player). With the pack, curtains of light arc
+    # across the northern sky: count, distance from the player, width and height in blocks.
+    height: [40, 62]
+    curtains: {count: 6, distance: 80, width: 64, height: 46}
+    # Ribbon colours for players without the pack.
     colors: ["#5CFFB0", "#3FD0FF", "#B56CFF", "#7CFF6B"]
     effects: []
     announce: {message: "<green>Lights dance across the northern sky.", title: "", subtitle: ""}
     sounds:
-      loop: {key: minecraft:block.amethyst_block.chime, volume: 0.6, pitch: 0.6, interval: 8s}
+      loop: {key: "ucucraft_weather:aurora.shimmer", fallback: minecraft:block.amethyst_block.chime, volume: 0.7, pitch: 1.0, interval: 9s, category: ambient}
 
   meteor_shower:
     enabled: true
     weight: 1
     duration: [5m, 8m]
     cooldown: 3h
-    # Global, night only. Streaks across the sky; now and then one lands near a player.
-    streaks-per-second: 2
+    # Global, night only. Glowing meteors cross every player's sky; now and then one lands near a player.
+    streaks-per-second: 1.5
     impacts:
       chance-per-minute: 0.15
       distance: [20, 60]
@@ -158,4 +192,6 @@ events:
         - {material: NETHERITE_SCRAP, amount: 1, weight: 0.2}
     announce: {message: "<yellow>Shooting stars streak across the night sky.", title: "", subtitle: ""}
     sounds:
-      loop: {key: minecraft:entity.firework_rocket.launch, volume: 0.4, pitch: 0.6, interval: 5s}
+      loop: {key: "ucucraft_weather:meteor.ambient", fallback: minecraft:entity.firework_rocket.twinkle_far, volume: 0.5, pitch: 1.0, interval: 7s, category: ambient}
+      whoosh: {key: "ucucraft_weather:meteor.whoosh", fallback: minecraft:entity.firework_rocket.launch, volume: 0.7, pitch: 1.0, range: 200, category: ambient}
+      impact: {key: "ucucraft_weather:meteor.impact", fallback: minecraft:entity.generic.explode, volume: 1.0, pitch: 1.0, range: 300}

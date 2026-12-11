@@ -7,6 +7,11 @@ import java.util.ArrayList;
 import java.util.List;
 import net.ucucraft.weather.api.WeatherApi;
 import net.ucucraft.weather.command.WeatherCommand;
+import net.ucucraft.weather.fx.Displays;
+import net.ucucraft.weather.fx.Fx;
+import net.ucucraft.weather.fx.FxTimeline;
+import net.ucucraft.weather.fx.PackHost;
+import net.ucucraft.weather.fx.SkyFx;
 import net.ucucraft.weather.player.GrowthListener;
 import net.ucucraft.weather.player.PlayerWeather;
 import net.ucucraft.weather.world.ClimateSource;
@@ -26,6 +31,7 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
     private WeatherService service;
     private PlayerWeather players;
     private GrowthListener growth;
+    private Fx fx;
     private final List<BukkitTask> tasks = new ArrayList<>();
 
     @Override
@@ -36,6 +42,13 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         Settings settings = load();
         var climate = ClimateSource.create(getLogger(), settings.fallbackBelt);
         service = new WeatherService(settings, climate, new DataStore(new File(getDataFolder(), "data.yml"), getLogger()), getLogger());
+        fx = new Fx(this, new PackHost(getLogger()), new Displays(this), new SkyFx(WeatherBootstrap.loadedLayout()));
+        service.fx(fx);
+        configureFx(settings);
+        fx.pack().build(new File(getDataFolder(), "UcucraftWeather-Pack.zip").toPath());
+        if (!fx.sky().active())
+            getLogger().warning("The fog and sky data pack is not loaded, so fog, eclipse and aurora skies are off. "
+                + "Restart the server once (the plugin's bootstrap registers it before worlds load).");
         players = new PlayerWeather(service, new NamespacedKey(this, "wind"));
         growth = new GrowthListener(service);
         var pm = getServer().getPluginManager();
@@ -43,19 +56,29 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         pm.registerEvents(growth, this);
         pm.registerEvents(service.events(), this);
         pm.registerEvents(this, this);
-        var command = new WeatherCommand(this);
-        var cmd = getCommand("uweather");
-        if (cmd != null) {
-            cmd.setExecutor(command);
-            cmd.setTabCompleter(command);
-        }
+        pm.registerEvents(fx.pack(), this);
+        pm.registerEvents(fx.displays(), this);
+        registerCommand("uweather", "Weather info, debug HUD and test commands.", List.of("uw"), new WeatherCommand(this));
         getServer().getServicesManager().register(WeatherApi.class, new ApiImpl(service), this, ServicePriority.Normal);
         if (pm.isPluginEnabled("PlaceholderAPI")) {
             new net.ucucraft.weather.integration.Placeholders(this).register();
             getLogger().info("PlaceholderAPI placeholders registered (%ucweather_...%).");
         }
         service.loadWorlds();
+        for (var w : service.worlds())
+            if (w.world.getFullTime() > FxTimeline.BASE - 50_000_000L)
+                getLogger().warning(w.world.getName() + " is close to the clock range used for per-player fog (full time "
+                    + w.world.getFullTime() + "); fog may show at the wrong times.");
         schedule();
+    }
+
+    private void configureFx(Settings settings) {
+        fx.pack().configure(getConfig().getConfigurationSection("resource-pack"));
+        fx.sky().configure(settings.fog.enabled(), settings.fog.sky());
+        var layout = fx.sky().layout();
+        if (layout != null && (!layout.fogKeys().equals(List.copyOf(settings.fog.profiles().keySet()))
+                || layout.levels() != settings.fog.levels()))
+            getLogger().warning("Fog profiles changed since startup; new or renamed profiles show after a restart.");
     }
 
     private Settings load() {
@@ -83,7 +106,9 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
     }
 
     public void reload() {
-        service.reload(load());
+        Settings settings = load();
+        service.reload(settings);
+        configureFx(settings);
         growth.clearCache();
         schedule();
     }
@@ -96,6 +121,10 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
             service.data().saveIfDirty();
         }
         if (players != null) players.clearAll();
+        if (fx != null) {
+            fx.displays().removeAll();
+            fx.pack().stop();
+        }
     }
 
     public WeatherService service() {

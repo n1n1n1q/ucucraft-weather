@@ -2,6 +2,8 @@ package net.ucucraft.weather;
 
 import java.util.*;
 import java.util.logging.Logger;
+import net.ucucraft.weather.fx.FxConfig;
+import net.ucucraft.weather.fx.FxTimeline;
 import net.ucucraft.weather.model.*;
 import net.ucucraft.weather.model.Calendar;
 import net.ucucraft.weather.util.Specs;
@@ -27,11 +29,15 @@ public final class Settings {
                          boolean leaves, ParticleSpec leaf, int leafCount, List<String> leafBiomes,
                          SoundSpec sound, double soundMin) {}
 
-    public record FogProfile(String key, ParticleSpec particle, int count, double spread, double height) {}
+    /**
+     * A fog profile: the real fog look (colour, distances, sky tint) and optional accent
+     * particles (ash flakes, blowing sand); particle is null for fog alone.
+     */
+    public record FogProfile(String key, FxTimeline.FogLook look, ParticleSpec particle, int count, double spread, double height) {}
 
     public record BiomeFog(String profile, double density) {}
 
-    public record Fog(boolean enabled, Map<String, FogProfile> profiles, Map<String, BiomeFog> biomes,
+    public record Fog(boolean enabled, boolean sky, int levels, Map<String, FogProfile> profiles, Map<String, BiomeFog> biomes,
                       boolean shore, String shoreProfile, int shoreDistance, double shoreDensity, double shoreFloor,
                       double rainMist, String stormProfile) {}
 
@@ -141,11 +147,13 @@ public final class Settings {
             wl.getStringList("biomes"), Specs.sound(config, "wind.sound", log), config.getDouble("wind.sound.min-strength", 0.7));
 
         var profiles = new LinkedHashMap<String, FogProfile>();
-        ConfigurationSection ps = config.getConfigurationSection("fog.profiles");
-        if (ps != null) for (String key : ps.getKeys(false)) {
-            ConfigurationSection c = ps.getConfigurationSection(key);
-            if (c != null) profiles.put(key, new FogProfile(key, Specs.particle(c, "fog.profiles." + key, log),
-                c.getInt("count", 24), c.getDouble("spread", 9), c.getDouble("height", 3)));
+        ConfigurationSection fogSection = config.getConfigurationSection("fog");
+        for (FxTimeline.FogLook look : FxConfig.looks(fogSection, log::warning)) {
+            ConfigurationSection pc = config.getConfigurationSection("fog.profiles." + look.key() + ".particle");
+            String where = "fog.profiles." + look.key() + ".particle";
+            profiles.put(look.key(), pc == null ? new FogProfile(look.key(), look, null, 0, 0, 0)
+                : new FogProfile(look.key(), look, Specs.particle(pc, where, log), pc.getInt("count", 20), pc.getDouble("spread", 9),
+                    pc.getDouble("height", 3)));
         }
         var biomeFog = new HashMap<String, BiomeFog>();
         ConfigurationSection bf = config.getConfigurationSection("fog.biomes");
@@ -161,7 +169,8 @@ public final class Settings {
         if (!profiles.containsKey(shoreProfile)) log.warning("fog.shore.profile: unknown profile " + shoreProfile);
         if (!profiles.containsKey(stormProfile)) log.warning("fog.storm-profile: unknown profile " + stormProfile);
         if (!profiles.containsKey("mist")) log.warning("fog.profiles: a 'mist' profile is expected for rain and fog banks");
-        fog = new Fog(config.getBoolean("fog.enabled", true), Map.copyOf(profiles), Map.copyOf(biomeFog),
+        fog = new Fog(config.getBoolean("fog.enabled", true), config.getBoolean("sky.enabled", true), FxConfig.levels(fogSection),
+            Collections.unmodifiableMap(profiles), Map.copyOf(biomeFog),
             config.getBoolean("fog.shore.enabled", true), shoreProfile, Math.clamp(config.getInt("fog.shore.distance", 32), 8, 128),
             Shapes.clamp01(config.getDouble("fog.shore.density", 0.55)), Shapes.clamp01(config.getDouble("fog.shore.floor", 0.3)),
             config.getDouble("fog.rain-mist", 0.35), stormProfile);

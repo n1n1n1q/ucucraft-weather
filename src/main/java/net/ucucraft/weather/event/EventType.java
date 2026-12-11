@@ -67,6 +67,11 @@ public abstract class EventType {
                 subtitle.isBlank() ? Component.empty() : mm.deserialize(subtitle)));
     }
 
+    /** An extra named sound of this event (sounds.<name>), or null. */
+    protected SoundSpec sound(String name, Logger log) {
+        return Specs.sound(config, "sounds." + name, log);
+    }
+
     protected List<EffectSpec> effects(String path, Logger log) {
         return Specs.effects(config.getMapList(path), "events." + key + "." + path, log);
     }

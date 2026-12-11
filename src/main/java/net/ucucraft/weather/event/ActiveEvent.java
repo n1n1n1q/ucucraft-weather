@@ -57,7 +57,7 @@ public abstract class ActiveEvent {
     public void start() {
         for (Player p : audience()) {
             type.announce(p);
-            if (type.startSound != null) type.startSound.play(p);
+            if (type.startSound != null) type.startSound.play(p, soundSource(p), pack(p));
         }
     }
 
@@ -67,22 +67,42 @@ public abstract class ActiveEvent {
             long now = System.currentTimeMillis();
             if (now - lastLoop >= type.loopSound.intervalMillis()) {
                 lastLoop = now;
-                for (Player p : audience()) type.loopSound.play(p, soundAt(p));
+                for (Player p : audience()) type.loopSound.play(p, soundSource(p), pack(p));
             }
         }
         update(ticks);
     }
 
-    /** Where a loop sound comes from for a player: the centre if close enough, else the player. */
-    protected Location soundAt(Player p) {
-        return center != null && p.getLocation().distanceSquared(center) < 64 * 64 ? center : p.getLocation();
+    /** Where this event's sounds come from for a player: the centre, or null for all around. */
+    protected Location soundSource(Player p) {
+        return center;
+    }
+
+    /** The client visual layer, or null in tests. */
+    protected net.ucucraft.weather.fx.Fx fx() {
+        return service.fx();
+    }
+
+    /** Whether a player has the weather resource pack (models and custom sounds). */
+    protected boolean pack(Player p) {
+        return service.fx() != null && service.fx().hasPack(p);
+    }
+
+    /** Plays a sound to a player from a source (null: around them), honouring the pack. */
+    protected void sound(net.ucucraft.weather.util.Specs.SoundSpec spec, Player p, Location source) {
+        if (spec != null) spec.play(p, source, pack(p));
     }
 
     protected abstract void update(int ticks);
 
     /** Cleans up. Override to undo changes; call super for the end sound. */
     public void end() {
-        if (type.endSound != null) for (Player p : audience()) type.endSound.play(p);
+        if (type.endSound != null) for (Player p : audience()) type.endSound.play(p, soundSource(p), pack(p));
+    }
+
+    /** The sky this event gives a player (eclipse darkness, aurora), or null. */
+    public net.ucucraft.weather.fx.SkyFx.Look sky(Player p) {
+        return null;
     }
 
     /** Temperature offset this event adds at a point. */

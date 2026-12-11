@@ -74,6 +74,11 @@ public final class Sandstorm extends ActiveEvent {
     }
 
     @Override
+    protected Location soundSource(Player p) {
+        return null;                                    // the storm is all around
+    }
+
+    @Override
     public FogChoice fog(double x, double z) {
         return new FogChoice("sand", Shapes.clamp01(0.95 * falloff(x, z) * envelope()), "sandstorm");
     }

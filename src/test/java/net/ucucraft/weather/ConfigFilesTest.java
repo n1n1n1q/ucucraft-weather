@@ -52,6 +52,21 @@ class ConfigFilesTest {
         for (String r : e.getStringList("events.sandstorm.regions")) assertTrue(REGIONS.contains(r), r);
         for (String k : List.of("heat_wave", "cold_snap", "aurora"))
             for (String b : e.getStringList("events." + k + ".belts")) assertNotNull(Belt.fromKey(b), k + " belt " + b);
+        var profiles = load("config.yml").getConfigurationSection("fog.profiles").getKeys(false);
+        for (String k : List.of("heat_wave", "cold_snap"))
+            assertTrue(profiles.contains(e.getString("events." + k + ".fog.profile")), k + " fog profile");
+        assertFalse(e.getMapList("events.volcanic_eruption.volcanoes").isEmpty(), "Pyre is built in");
+        // Every pack sound named in the files exists in the pack and has a vanilla fallback.
+        for (String key : keys) {
+            var sounds = e.getConfigurationSection("events." + key + ".sounds");
+            if (sounds != null) for (String s : sounds.getKeys(false)) {
+                String k = sounds.getString(s + ".key");
+                if (k.startsWith("ucucraft_weather:")) {
+                    assertTrue(net.ucucraft.weather.fx.Sounds.defines(k), key + " " + s + ": " + k + " not in the pack");
+                    assertNotNull(sounds.getString(s + ".fallback"), key + " " + s + " needs a fallback");
+                }
+            }
+        }
     }
 
     @Test
@@ -63,5 +78,8 @@ class ConfigFilesTest {
         for (String biome : c.getConfigurationSection("fog.biomes").getKeys(false))
             assertTrue(profiles.contains(c.getString("fog.biomes." + biome + ".profile")), biome);
         assertNotNull(Belt.fromKey(c.getString("fallback-belt")));
+        var looks = net.ucucraft.weather.fx.FxConfig.looks(c.getConfigurationSection("fog"), w -> fail(w));
+        assertEquals(profiles.size(), looks.size(), "every profile is a valid fog look");
+        assertTrue(net.ucucraft.weather.fx.Sounds.defines(c.getString("wind.sound.key")));
     }
 }

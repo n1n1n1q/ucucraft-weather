@@ -40,11 +40,13 @@ public final class PlayerWeather implements Listener {
         Snapshot snapshot;
         FogChoice fog = FogChoice.NONE;
         FogChoice fogOverride;
+        net.ucucraft.weather.fx.SkyFx.Look skyOverride;
         Boolean raining;
         boolean snowing;
         boolean debug;
         double speedModifier;
         long lastWindSound;
+        boolean windSounding;
         final WeatherService.ShoreCache shore = new WeatherService.ShoreCache();
     }
 
@@ -79,6 +81,11 @@ public final class PlayerWeather implements Listener {
         states.computeIfAbsent(p.getUniqueId(), k -> new State()).fogOverride = fog;
     }
 
+    /** Forces an event sky for one player (test aid); null clears it. */
+    public void skyOverride(Player p, net.ucucraft.weather.fx.SkyFx.Look look) {
+        states.computeIfAbsent(p.getUniqueId(), k -> new State()).skyOverride = look;
+    }
+
     // State update
 
     public void update() {
@@ -94,6 +101,8 @@ public final class PlayerWeather implements Listener {
             Snapshot snap = service.snapshot(w, loc, true);
             s.snapshot = snap;
             s.fog = s.fogOverride != null ? s.fogOverride : service.fog(w, loc, snap, s.shore);
+            var fx = service.fx();
+            if (fx != null) fx.sky().apply(p, s.fog, s.skyOverride != null ? s.skyOverride : service.events().sky(p));
             precipitation(p, s, snap, st);
             lightning(p, w, snap, st);
             if (st.effects.enabled()) effects(p, s, snap, st);
@@ -177,13 +186,23 @@ public final class PlayerWeather implements Listener {
         s.speedModifier = 0;
     }
 
+    /** Wind ambience while exposed and windy; cut off as soon as either stops. */
     private void windSound(Player p, State s, Snapshot snap, Settings st) {
         var sound = st.windFx.sound();
-        if (sound == null || !snap.exposed() || snap.weather().windStrength() < st.windFx.soundMin()) return;
+        if (sound == null) return;
+        boolean pack = service.fx() != null && service.fx().hasPack(p);
+        if (!snap.exposed() || snap.weather().windStrength() < st.windFx.soundMin()) {
+            if (s.windSounding) sound.stop(p);
+            s.windSounding = false;
+            return;
+        }
         long now = System.currentTimeMillis();
         if (now - s.lastWindSound < Math.max(1000, sound.intervalMillis())) return;
         s.lastWindSound = now;
-        sound.play(p);
+        s.windSounding = true;
+        // From upwind, a few blocks off, so it has a direction.
+        Vec wind = snap.weather().wind().times(-6 / Math.max(0.01, snap.weather().windStrength()));
+        sound.play(p, p.getLocation().add(wind.x(), 2, wind.z()), pack);
     }
 
     private void hud(Player p, State s, WorldWeather w) {
@@ -207,6 +226,7 @@ public final class PlayerWeather implements Listener {
         s.snowing = false;
         s.snapshot = null;
         s.fog = FogChoice.NONE;
+        if (service.fx() != null) service.fx().sky().clear(p);
         removeSpeed(p, s);
     }
 
@@ -221,10 +241,10 @@ public final class PlayerWeather implements Listener {
             Location l = p.getLocation();
             double x = l.getX(), y = l.getY(), z = l.getZ();
             if (s.fog.density() > 0.03 && st.fog.enabled()) {
+                // Real fog is drawn by the client (SkyFx); profiles may add accent particles (ash, sand).
                 Settings.FogProfile profile = st.fog.profiles().get(s.fog.profile());
-                if (profile != null) {
+                if (profile != null && profile.particle() != null) {
                     int count = (int) Math.round(profile.count() * s.fog.density());
-                    // Bias the cloud ahead of where the player is looking so it reads as fog in view.
                     Vec ahead = new Vec(-Math.sin(Math.toRadians(l.getYaw())), Math.cos(Math.toRadians(l.getYaw()))).times(profile.spread() * 0.4);
                     if (count > 0) profile.particle().spawn(p, x + ahead.x(), y + 1, z + ahead.z(), count,
                         profile.spread(), profile.height(), profile.spread(), 0);
@@ -258,6 +278,7 @@ public final class PlayerWeather implements Listener {
     // Lifecycle
 
     public void clearAll() {
+        if (service.fx() != null) service.fx().sky().clearAll(org.bukkit.Bukkit.getOnlinePlayers());
         for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
             State s = states.get(p.getUniqueId());
             if (s != null) reset(p, s);
@@ -270,6 +291,7 @@ public final class PlayerWeather implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         State s = states.remove(event.getPlayer().getUniqueId());
         if (s != null) removeSpeed(event.getPlayer(), s);
+        if (service.fx() != null) service.fx().sky().forget(event.getPlayer().getUniqueId());
     }
 
     @EventHandler

@@ -21,15 +21,17 @@ import net.ucucraft.weather.world.Snapshot;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.command.Command;
+import io.papermc.paper.command.brigadier.BasicCommand;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import net.ucucraft.weather.events.VolcanicEruption;
+import net.ucucraft.weather.fx.SkyFx;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 
 /** /uweather: inspection for everyone with the info permission, and the admin test commands. */
-public final class WeatherCommand implements TabExecutor {
+public final class WeatherCommand implements BasicCommand {
     private static final List<String> SUBS = List.of("info", "temp", "debug", "season", "system", "wind", "fog", "event",
-        "volcano", "timescale", "selftest", "reload");
+        "volcano", "pack", "timescale", "selftest", "reload");
 
     private final WeatherPlugin plugin;
 
@@ -42,7 +44,17 @@ public final class WeatherCommand implements TabExecutor {
     }
 
     @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+    public void execute(CommandSourceStack stack, String[] args) {
+        CommandSender sender = stack.getSender();
+        if (!run(sender, args)) error(sender, "Usage: /uw <" + String.join("|", SUBS) + ">");
+    }
+
+    @Override
+    public Collection<String> suggest(CommandSourceStack stack, String[] args) {
+        return complete(stack.getSender(), args.length == 0 ? new String[]{""} : args);
+    }
+
+    private boolean run(CommandSender sender, String[] args) {
         String sub = args.length == 0 ? "info" : args[0].toLowerCase(Locale.ROOT);
         if (!sub.equals("info") && !sender.hasPermission("ucucraftweather.admin")) {
             error(sender, "You need ucucraftweather.admin for that.");
@@ -84,7 +96,8 @@ public final class WeatherCommand implements TabExecutor {
             case "wind" -> wind(player, w, args);
             case "fog" -> fog(player, args);
             case "event" -> event(player, w, args);
-            case "volcano" -> volcano(player, args);
+            case "volcano" -> volcano(player, w, args);
+            case "pack" -> pack(player);
             case "selftest" -> selftest(player, w);
             default -> {
                 return false;
@@ -235,7 +248,17 @@ public final class WeatherCommand implements TabExecutor {
     private void fog(Player p, String[] args) {
         if (args.length < 2 || args[1].equalsIgnoreCase("auto")) {
             plugin.players().fogOverride(p, null);
-            ok(p, "Fog follows the weather again.");
+            plugin.players().skyOverride(p, null);
+            ok(p, "Fog and sky follow the weather again.");
+            return;
+        }
+        if (args[1].equalsIgnoreCase("eclipse") || args[1].equalsIgnoreCase("aurora")) {
+            double k = args.length > 2 ? Shapes.clamp01(parseDouble(args[2], 1)) : 1;
+            var kind = args[1].equalsIgnoreCase("eclipse") ? SkyFx.Look.Kind.ECLIPSE : SkyFx.Look.Kind.AURORA;
+            plugin.players().skyOverride(p, new SkyFx.Look(kind, k));
+            ok(p, "Showing the " + args[1].toLowerCase(Locale.ROOT) + " sky at " + k + ". /uw fog auto to restore.");
+            if (service().fx() == null || !service().fx().sky().active())
+                error(p, "The fog and sky data pack is not loaded: restart the server once.");
             return;
         }
         if (args[1].equalsIgnoreCase("off")) {
@@ -245,7 +268,7 @@ public final class WeatherCommand implements TabExecutor {
         }
         Settings.FogProfile profile = service().settings().fog.profiles().get(args[1]);
         if (profile == null) {
-            error(p, "Profiles: " + String.join(", ", service().settings().fog.profiles().keySet()) + ", off, auto");
+            error(p, "Profiles: " + String.join(", ", service().settings().fog.profiles().keySet()) + ", eclipse, aurora, off, auto");
             return;
         }
         double density = args.length > 2 ? Shapes.clamp01(parseDouble(args[2], 0.8)) : 0.8;
@@ -297,7 +320,7 @@ public final class WeatherCommand implements TabExecutor {
         }
     }
 
-    private void volcano(Player p, String[] args) {
+    private void volcano(Player p, WorldWeather w, String[] args) {
         String op = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "list";
         String world = p.getWorld().getName();
         var list = new ArrayList<>(service().data().volcanoes(world));
@@ -322,8 +345,11 @@ public final class WeatherCommand implements TabExecutor {
                 ok(p, "Removed the volcano at " + near.x() + " " + near.z() + ".");
             }
             default -> {
-                if (list.isEmpty()) info(p, "No volcanoes in " + world + ". /uw volcano add while standing on a crater.");
-                for (DataStore.Volcano v : list) info(p, "Volcano at " + v.x() + " " + v.z() + (v.radius() > 0 ? ", radius " + v.radius() : ""));
+                var all = service().events().type("volcanic_eruption") instanceof VolcanicEruption.Type t
+                    ? t.volcanoes(service(), world) : list;
+                if (all.isEmpty()) info(p, "No volcanoes in " + world + ". /uw volcano add while standing on a crater.");
+                for (DataStore.Volcano v : all) info(p, "Volcano at " + v.x() + " " + v.z() + (v.radius() > 0 ? ", radius " + v.radius() : "")
+                    + (list.contains(v) ? "" : " (built in, events.yml)"));
             }
         }
     }
@@ -359,9 +385,14 @@ public final class WeatherCommand implements TabExecutor {
         for (EventType t : service().events().types()) {
             if (!t.enabled) continue;
             boolean volcano = t.key.equals("volcanic_eruption");
-            if (volcano && service().data().volcanoes(w.world.getName()).isEmpty())
-                info(p, "  ! volcanic_eruption: no volcanoes registered (/uw volcano add); forced starts use your position");
+            if (volcano && t instanceof VolcanicEruption.Type vt && vt.volcanoes(service(), w.world.getName()).isEmpty())
+                info(p, "  ! volcanic_eruption: no volcanoes in this world (/uw volcano add); forced starts use your position");
         }
+        var fx = service().fx();
+        fails += check(p, fx != null && fx.sky().active(), "Fog and sky data pack loaded (" + (fx != null && fx.sky().active()
+            ? fx.sky().layout().slots() + " looks" : "none") + ")", "restart the server once so the bootstrap can register it");
+        info(p, fx != null && fx.hasPack(p) ? "Weather resource pack: loaded for you"
+            : "Weather resource pack: not loaded for you (models and custom sounds fall back; /uw pack resends)");
         double wheat = plugin.growth().factor(Material.WHEAT, p.getLocation().getBlock());
         fails += check(p, wheat >= 0 && wheat <= 1, String.format(Locale.ROOT, "Wheat growth factor %.2f", wheat), "growth factor out of range");
         if (fails == 0) ok(p, "Self-test passed.");
@@ -389,8 +420,17 @@ public final class WeatherCommand implements TabExecutor {
         }
     }
 
-    @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+    private void pack(Player p) {
+        var fx = service().fx();
+        if (fx == null) return;
+        info(p, fx.hasPack(p) ? "You have the weather resource pack." : "You do not have the weather resource pack loaded.");
+        Integer slot = fx.sky().slot(p);
+        info(p, "Sky look: " + (slot == null ? "plain" : "slot " + slot) + (fx.sky().active() ? "" : " (data pack not loaded)"));
+        if (fx.pack().send(p)) ok(p, "Sent the pack again.");
+        else error(p, "Could not send the pack (resource-pack.enabled, host or public-address in config.yml).");
+    }
+
+    private List<String> complete(CommandSender sender, String[] args) {
         Stream<String> opts = Stream.empty();
         boolean admin = sender.hasPermission("ucucraftweather.admin");
         if (args.length == 1) opts = admin ? SUBS.stream() : Stream.of("info");
@@ -402,7 +442,7 @@ public final class WeatherCommand implements TabExecutor {
                 case "season" -> Stream.of("info", "set", "skip");
                 case "system" -> Stream.of("here", "list", "spawn", "clear");
                 case "wind" -> Stream.of("show", "set", "reset");
-                case "fog" -> Stream.concat(st.fog.profiles().keySet().stream(), Stream.of("off", "auto"));
+                case "fog" -> Stream.concat(st.fog.profiles().keySet().stream(), Stream.of("eclipse", "aurora", "off", "auto"));
                 case "event" -> Stream.of("status", "list", "start", "stop");
                 case "volcano" -> Stream.of("list", "add", "remove");
                 case "timescale" -> Stream.of("1", "10", "60", "0");

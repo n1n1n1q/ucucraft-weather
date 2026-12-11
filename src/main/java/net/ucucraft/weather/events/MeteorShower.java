@@ -9,18 +9,29 @@ import net.ucucraft.weather.event.ActiveEvent;
 import net.ucucraft.weather.event.EventType;
 import net.ucucraft.weather.model.Shapes;
 import net.ucucraft.weather.util.Specs;
+import net.ucucraft.weather.util.Specs.SoundSpec;
 import net.ucucraft.weather.world.WorldWeather;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
-import org.bukkit.SoundCategory;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.util.Transformation;
+import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
-/** World-wide, at night: streaks across every player's sky; now and then one lands nearby and drops loot. */
+/**
+ * World-wide, at night. Glowing meteors cross every player's sky trailing sparks (each player
+ * sees their own). Now and then a big one falls in near a player: it streaks down, bursts with a
+ * shockwave, and leaves a smouldering meteorite for a minute next to its loot. No blocks break.
+ */
 public final class MeteorShower extends ActiveEvent {
     record Loot(Material material, int min, int max, double weight) {}
 
@@ -28,10 +39,11 @@ public final class MeteorShower extends ActiveEvent {
         final double streaksPerSecond, impactChancePerMinute, damage;
         final double[] impactDistance;
         final List<Loot> loot = new ArrayList<>();
+        final SoundSpec whoosh, impact;
 
         public Type(String key, ConfigurationSection c, Logger log) {
             super(key, c, log);
-            streaksPerSecond = Math.max(0, c.getDouble("streaks-per-second", 2));
+            streaksPerSecond = Math.max(0, c.getDouble("streaks-per-second", 1.5));
             impactChancePerMinute = Shapes.clamp01(c.getDouble("impacts.chance-per-minute", 0.15));
             impactDistance = Specs.range(c.get("impacts.distance"), 40);
             damage = c.getDouble("impacts.damage", 0);
@@ -45,6 +57,8 @@ public final class MeteorShower extends ActiveEvent {
                 double weight = m.get("weight") instanceof Number n ? n.doubleValue() : 1;
                 if (weight > 0) loot.add(new Loot(mat, (int) amount[0], (int) amount[1], weight));
             }
+            whoosh = sound("whoosh", log);
+            impact = sound("impact", log);
         }
 
         @Override
@@ -63,7 +77,34 @@ public final class MeteorShower extends ActiveEvent {
         }
     }
 
+    /** A meteor in flight: start and end points and the ticks between; a display follows it on the client. */
+    private static final class Flight {
+        final Location from, to;
+        final long born;
+        final int ticks;
+        final List<Player> viewers;
+        final BlockDisplay head;
+        final boolean impact;
+
+        Flight(Location from, Location to, long born, int ticks, List<Player> viewers, BlockDisplay head, boolean impact) {
+            this.from = from;
+            this.to = to;
+            this.born = born;
+            this.ticks = ticks;
+            this.viewers = viewers;
+            this.head = head;
+            this.impact = impact;
+        }
+
+        Location at(long age) {
+            double t = Math.clamp((age - born) / (double) ticks, 0, 1);
+            return from.clone().add(to.clone().subtract(from).toVector().multiply(t));
+        }
+    }
+
     private final Type type;
+    private final List<Flight> flights = new ArrayList<>();
+    private final List<BlockDisplay> remains = new ArrayList<>();
     private double streakDebt;
 
     MeteorShower(Type type, WeatherService service, WorldWeather weather, long durationTicks) {
@@ -81,19 +122,66 @@ public final class MeteorShower extends ActiveEvent {
         for (Player p : world.getPlayers()) {
             Location l = p.getLocation();
             for (int i = 0; i < streaks; i++) {
-                double x = l.getX() + random.nextDouble(-60, 60), z = l.getZ() + random.nextDouble(-60, 60), y = l.getY() + random.nextDouble(45, 70);
-                double a = random.nextDouble(Math.PI * 2);
-                streak(p, x, y, z, Math.cos(a), -0.45, Math.sin(a));
+                double a = random.nextDouble(Math.PI * 2), r = random.nextDouble(40, 90), heading = random.nextDouble(Math.PI * 2);
+                Location from = l.clone().add(Math.cos(a) * r, random.nextDouble(55, 85), Math.sin(a) * r);
+                double len = random.nextDouble(35, 70);
+                Location to = from.clone().add(Math.cos(heading) * len, -len * random.nextDouble(0.25, 0.5), Math.sin(heading) * len);
+                launch(from, to, random.nextInt(14, 24), List.of(p), 0.7f, false);
             }
             if (!type.loot.isEmpty() && random.nextDouble() < impact) impact(p, random);
         }
+        trails();
     }
 
-    private static void streak(Player p, double x, double y, double z, double dx, double dy, double dz) {
-        // Several moving sparks along one path read as a streak.
-        for (int j = 0; j < 4; j++)
-            p.spawnParticle(Particle.FIREWORK, x - dx * j * 1.2, y - dy * j * 1.2, z - dz * j * 1.2, 0, dx, dy, dz, 1.6, null, true);
-        p.spawnParticle(Particle.FLAME, x, y, z, 0, dx, dy, dz, 1.2, null, true);
+    private void launch(Location from, Location to, int flightTicks, List<Player> viewers, float size, boolean impact) {
+        BlockDisplay head = null;
+        var fx = fx();
+        if (fx != null && world.isChunkLoaded(viewers.getFirst().getLocation().getBlockX() >> 4, viewers.getFirst().getLocation().getBlockZ() >> 4)) {
+            // The display stays near the viewer (so it is tracked); its translation puts the meteor in the sky.
+            Location anchor = impact ? to.clone() : viewers.getFirst().getLocation().clone();
+            anchor.setYaw(0);
+            anchor.setPitch(0);
+            Vector start = from.toVector().subtract(anchor.toVector()), end = to.toVector().subtract(anchor.toVector());
+            BlockDisplay d = fx.displays().block(anchor, Material.MAGMA_BLOCK.createBlockData());
+            d.setTransformation(new Transformation(new Vector3f((float) start.getX() - size / 2, (float) start.getY(), (float) start.getZ() - size / 2),
+                new Quaternionf(), new Vector3f(size), new Quaternionf()));
+            d.setGlowing(true);
+            d.setGlowColorOverride(org.bukkit.Color.fromRGB(0xFFB347));
+            fx.displays().show(d, viewers);
+            head = d;
+            final BlockDisplay meteor = d;
+            Bukkit.getScheduler().runTaskLater(fx.plugin(), () -> {
+                if (!meteor.isValid()) return;
+                meteor.setInterpolationDelay(0);
+                meteor.setInterpolationDuration(flightTicks);
+                meteor.setTransformation(new Transformation(new Vector3f((float) end.getX() - size / 2, (float) end.getY(), (float) end.getZ() - size / 2),
+                    new Quaternionf().rotateXYZ(2f, 1f, 0.5f), new Vector3f(size * 0.6f), new Quaternionf()));
+            }, 2);
+        }
+        flights.add(new Flight(from, to, age, flightTicks + 2, viewers, head, impact));
+        for (Player p : viewers) sound(type.whoosh, p, from);
+    }
+
+    /** Sparks behind every meteor; landed or finished meteors are removed (impacts burst). */
+    private void trails() {
+        for (var it = flights.iterator(); it.hasNext(); ) {
+            Flight f = it.next();
+            Location at = f.at(age);
+            Vector back = f.from.toVector().subtract(f.to.toVector()).normalize();
+            for (Player p : f.viewers) {
+                if (!p.isOnline()) continue;
+                for (int j = 0; j < 5; j++) {
+                    Location spark = at.clone().add(back.clone().multiply(j * 1.4));
+                    p.spawnParticle(Particle.FIREWORK, spark, 1, 0.15, 0.15, 0.15, 0.01, null, true);
+                }
+                p.spawnParticle(Particle.FLAME, at, f.impact ? 12 : 3, 0.3, 0.3, 0.3, 0.02, null, true);
+                if (f.impact) p.spawnParticle(Particle.LARGE_SMOKE, at, 6, 0.4, 0.4, 0.4, 0.02, null, true);
+            }
+            if (age - f.born < f.ticks) continue;
+            it.remove();
+            if (f.head != null) fx().displays().remove(f.head);
+            if (f.impact) land(f.to);
+        }
     }
 
     private void impact(Player p, ThreadLocalRandom random) {
@@ -104,25 +192,64 @@ public final class MeteorShower extends ActiveEvent {
         Block ground = world.getHighestBlockAt(x, z);
         if (ground.isLiquid()) return;
         Location at = ground.getLocation().add(0.5, 1, 0.5);
-        // A bright streak down onto the spot, then the impact a second later.
-        for (Player viewer : world.getPlayers())
-            if (viewer.getLocation().distanceSquared(at) < 160 * 160) streak(viewer, at.getX() - 20, at.getY() + 40, at.getZ(), 0.45, -0.9, 0);
-        org.bukkit.Bukkit.getScheduler().runTaskLater(org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(MeteorShower.class), () -> {
-            world.spawnParticle(Particle.EXPLOSION, at, 2, 0.5, 0.3, 0.5, 0);
-            world.spawnParticle(Particle.LAVA, at, 10, 0.8, 0.4, 0.8, 0);
-            world.spawnParticle(Particle.LARGE_SMOKE, at, 20, 1, 1.5, 1, 0.03);
-            world.playSound(at, "minecraft:entity.generic.explode", SoundCategory.WEATHER, 1.5f, 1.2f);
-            Loot pick = pick(random);
-            int amount = pick.max() > pick.min() ? random.nextInt(pick.min(), pick.max() + 1) : pick.min();
-            if (amount > 0) world.dropItemNaturally(at, new ItemStack(pick.material(), amount));
-            if (type.damage > 0)
-                for (Entity e : world.getNearbyEntities(at, 3, 3, 3)) if (e instanceof Player hit) hit.damage(type.damage);
-        }, 20);
+        double h = random.nextDouble(-1, 1);
+        Location from = at.clone().add(h * 50, 90, (1 - Math.abs(h)) * 50);
+        var viewers = world.getPlayers().stream().filter(v -> v.getLocation().distanceSquared(at) < 200 * 200).map(v -> (Player) v).toList();
+        if (!viewers.isEmpty()) launch(from, at, 30, viewers, 1.6f, true);
+    }
+
+    private void land(Location at) {
+        var random = ThreadLocalRandom.current();
+        world.spawnParticle(Particle.EXPLOSION_EMITTER, at, 1, 0, 0, 0, 0, null, true);
+        world.spawnParticle(Particle.LAVA, at, 24, 1, 0.5, 1, 0, null, true);
+        world.spawnParticle(Particle.LARGE_SMOKE, at, 40, 1.5, 2, 1.5, 0.05, null, true);
+        world.spawnParticle(Particle.FLASH, at, 1, 0, 0, 0, 0, org.bukkit.Color.WHITE, true);
+        for (Player p : world.getPlayers()) if (p.getLocation().distanceSquared(at) < 256 * 256) {
+            sound(type.impact, p, at);
+            if (p.getLocation().distanceSquared(at) < 48 * 48) p.sendHurtAnimation(0);
+        }
+        for (Entity e : world.getNearbyEntities(at, 6, 4, 6)) {
+            if (!(e instanceof LivingEntity le)) continue;
+            Vector push = e.getLocation().toVector().subtract(at.toVector()).setY(0);
+            double dist = Math.max(1, push.length());
+            e.setVelocity(e.getVelocity().add(push.normalize().multiply(1.2 / dist * 3).setY(0.4)));
+            if (type.damage > 0 && dist < 3) le.damage(type.damage);
+        }
+        Loot pick = pick(random);
+        int amount = pick.max() > pick.min() ? random.nextInt(pick.min(), pick.max() + 1) : pick.min();
+        if (amount > 0) world.dropItemNaturally(at, new ItemStack(pick.material(), amount));
+        if (fx() != null) {
+            // A smouldering meteorite for a minute (a display: no block is placed).
+            BlockDisplay rock = fx().displays().block(at.clone().add(-0.6, -0.4, -0.6), Material.MAGMA_BLOCK.createBlockData());
+            rock.setTransformation(new Transformation(new Vector3f(), new Quaternionf().rotateXYZ(0.3f, 0.7f, 0.2f), new Vector3f(1.2f), new Quaternionf()));
+            rock.setVisibleByDefault(true);
+            remains.add(rock);
+            Bukkit.getScheduler().runTaskLater(fx().plugin(), () -> {
+                remains.remove(rock);
+                fx().displays().remove(rock);
+            }, 1200);
+        }
     }
 
     private Loot pick(ThreadLocalRandom random) {
         double total = type.loot.stream().mapToDouble(Loot::weight).sum(), r = random.nextDouble(total);
         for (Loot l : type.loot) if ((r -= l.weight()) < 0) return l;
         return type.loot.getLast();
+    }
+
+    @Override
+    protected Location soundSource(Player p) {
+        return null;
+    }
+
+    @Override
+    public void end() {
+        super.end();
+        if (fx() != null) {
+            for (Flight f : flights) fx().displays().remove(f.head);
+            remains.forEach(fx().displays()::remove);
+        }
+        flights.clear();
+        remains.clear();
     }
 }

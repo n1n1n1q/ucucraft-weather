@@ -27,6 +27,7 @@ public final class WeatherService {
     private final EventManager events;
     private final Map<String, WorldWeather> worlds = new LinkedHashMap<>();
     private double timescale;
+    private net.ucucraft.weather.fx.Fx fx;
 
     public WeatherService(Settings settings, ClimateSource climate, DataStore data, Logger log) {
         this.settings = settings;
@@ -75,6 +76,15 @@ public final class WeatherService {
             worlds.put(name, w);
             log.info("Weather running in " + name + ": " + date.season().displayName() + ", day " + date.day() + ", " + n + " systems");
         }
+    }
+
+    /** The client visual layer, or null in tests. */
+    public net.ucucraft.weather.fx.Fx fx() {
+        return fx;
+    }
+
+    public void fx(net.ucucraft.weather.fx.Fx fx) {
+        this.fx = fx;
     }
 
     public Settings settings() {
@@ -197,6 +207,11 @@ public final class WeatherService {
     public FogChoice fog(WorldWeather w, Location loc, Snapshot s, ShoreCache shore) {
         Settings.Fog f = settings.fog;
         if (!f.enabled()) return FogChoice.NONE;
+        // Deep under the surface (caves, mines) the sky's fog does not reach.
+        World world = w.world;
+        if (!s.exposed() && world.isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)
+                && loc.getBlockY() < world.getHighestBlockYAt(loc.getBlockX(), loc.getBlockZ()) - settings.temperature.undergroundDepth())
+            return FogChoice.NONE;
         double seasonFog = s.date().season().fog();
         FogChoice best = FogChoice.NONE;
         Biome biome = loc.getBlock().getBiome();

@@ -216,6 +216,18 @@ public final class EventManager implements Listener {
         return sum;
     }
 
+    /** The strongest event sky at a player; an eclipse outranks an aurora. */
+    public net.ucucraft.weather.fx.SkyFx.Look sky(org.bukkit.entity.Player p) {
+        net.ucucraft.weather.fx.SkyFx.Look best = null;
+        for (ActiveEvent e : active(p.getWorld())) {
+            var look = e.sky(p);
+            if (look == null || look.strength() <= 0) continue;
+            if (best == null || look.kind().ordinal() < best.kind().ordinal()
+                    || (look.kind() == best.kind() && look.strength() > best.strength())) best = look;
+        }
+        return best;
+    }
+
     public List<String> at(Location loc) {
         var out = new ArrayList<String>();
         for (ActiveEvent e : active(loc.getWorld())) if (e.covers(loc.getX(), loc.getZ())) out.add(e.key());

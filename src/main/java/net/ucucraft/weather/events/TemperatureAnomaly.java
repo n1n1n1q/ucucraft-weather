@@ -15,13 +15,16 @@ import org.bukkit.entity.Player;
 /** Heat wave or cold snap: a temperature offset over a wide area around a player in an eligible belt. */
 public final class TemperatureAnomaly extends ActiveEvent {
     public static final class Type extends EventType {
-        final double offset, radiusBlocks;
+        final double offset, radiusBlocks, fogDensity;
+        final String fogProfile;
         final Set<Belt> belts = EnumSet.noneOf(Belt.class);
 
         public Type(String key, ConfigurationSection c, Logger log) {
             super(key, c, log);
             offset = c.getDouble("temperature", key.contains("cold") ? -12 : 9);
             radiusBlocks = Math.max(32, c.getDouble("radius", 1500));
+            fogProfile = c.getString("fog.profile");
+            fogDensity = Math.clamp(c.getDouble("fog.density", 0), 0, 1);
             for (String name : c.getStringList("belts")) {
                 Belt b = Belt.fromKey(name);
                 if (b == null) log.warning("events." + key + ": unknown belt " + name);
@@ -61,6 +64,18 @@ public final class TemperatureAnomaly extends ActiveEvent {
 
     @Override
     protected void update(int ticks) {}
+
+    @Override
+    protected Location soundSource(Player p) {
+        return null;
+    }
+
+    /** Optional haze: heat shimmer for a heat wave, frost haze for a cold snap. */
+    @Override
+    public net.ucucraft.weather.world.FogChoice fog(double x, double z) {
+        if (type.fogProfile == null || type.fogDensity <= 0) return null;
+        return new net.ucucraft.weather.world.FogChoice(type.fogProfile, type.fogDensity * falloff(x, z) * envelope(), type.key);
+    }
 
     @Override
     public double temperature(double x, double z) {

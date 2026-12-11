@@ -8,9 +8,12 @@ import net.ucucraft.weather.WeatherService;
 import net.ucucraft.weather.event.ActiveEvent;
 import net.ucucraft.weather.event.EventManager;
 import net.ucucraft.weather.event.EventType;
+import net.ucucraft.weather.fx.FxTimeline;
+import net.ucucraft.weather.fx.SkyFx;
 import net.ucucraft.weather.model.Shapes;
 import net.ucucraft.weather.util.Specs;
 import net.ucucraft.weather.util.Specs.EffectSpec;
+import net.ucucraft.weather.util.Specs.SoundSpec;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -23,8 +26,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 
 /**
- * World-wide, daytime only. Each player's sky is turned toward midnight (player time) and
- * back, hostile mobs appear near exposed players with buffs, and natural spawns are buffed.
+ * World-wide, daytime only. The sky and the light darken for every player in the world (their
+ * own sky, through SkyFx), stars come out, and at totality the sun slips behind the moon: the
+ * client draws the moon over the sun, and the weather pack's new-moon texture is a black disc
+ * with a corona. Hostile mobs appear near exposed players with buffs; natural spawns are buffed.
  */
 public final class SolarEclipse extends ActiveEvent {
     public static final class Type extends EventType {
@@ -36,10 +41,11 @@ public final class SolarEclipse extends ActiveEvent {
         final double[] distance;
         final List<EntityType> mobTypes = new ArrayList<>();
         final List<EffectSpec> effects;
+        final SoundSpec totality;
 
         public Type(String key, ConfigurationSection c, Logger log) {
             super(key, c, log);
-            darkenTicks = Math.max(20, Specs.duration(c, "darken", 20_000) / 50);
+            darkenTicks = Math.max(20, Specs.duration(c, "darken", 40_000) / 50);
             temperature = c.getDouble("temperature", -4);
             mobs = c.getBoolean("mobs.enabled", true);
             buffNatural = c.getBoolean("mobs.buff-natural", true);
@@ -56,6 +62,7 @@ public final class SolarEclipse extends ActiveEvent {
                 }
             }
             effects = effects("mobs.effects", log);
+            totality = sound("totality", log);
         }
 
         @Override
@@ -76,9 +83,9 @@ public final class SolarEclipse extends ActiveEvent {
     }
 
     private final Type type;
-    private final Set<UUID> darkened = new HashSet<>();
     private final NamespacedKey mark;
     private long nextMobs;
+    private boolean total;
 
     SolarEclipse(Type type, WeatherService service, WorldWeather weather, long durationTicks) {
         super(type, service, weather, null, 0, durationTicks);
@@ -94,14 +101,17 @@ public final class SolarEclipse extends ActiveEvent {
     }
 
     @Override
+    public SkyFx.Look sky(Player p) {
+        return new SkyFx.Look(SkyFx.Look.Kind.ECLIPSE, darkness());
+    }
+
+    @Override
     protected void update(int ticks) {
         double k = darkness();
-        long worldTime = world.getTime();
-        long toMidnight = Math.floorMod(18000 - worldTime, 24000);
-        long sky = worldTime + Math.round(toMidnight * k);
-        for (Player p : world.getPlayers()) {
-            p.setPlayerTime(sky, false);
-            darkened.add(p.getUniqueId());
+        boolean nowTotal = Math.ceil(k * FxTimeline.ECLIPSE_LEVELS) >= FxTimeline.TOTALITY;
+        if (nowTotal != total) {
+            total = nowTotal;
+            if (type.totality != null) for (Player p : world.getPlayers()) sound(type.totality, p, null);
         }
         if (type.mobs && age >= nextMobs && k > 0.8) {
             nextMobs = age + type.mobInterval;
@@ -147,14 +157,5 @@ public final class SolarEclipse extends ActiveEvent {
     @Override
     public double temperature(double x, double z) {
         return type.temperature * darkness();
-    }
-
-    @Override
-    public void end() {
-        super.end();
-        for (UUID id : darkened) {
-            Player p = org.bukkit.Bukkit.getPlayer(id);
-            if (p != null) p.resetPlayerTime();
-        }
     }
 }

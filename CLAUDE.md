@@ -4,6 +4,7 @@ Paper plugin (Paper 26.4, Java 25) for regional seasons, moving weather systems,
 
 - `model/` is pure Java and unit-tested: calendar, climate, atmosphere and systems, temperature, growth curves, conditions. Keep Bukkit out of it.
 - `WeatherService` owns worlds, the atmosphere tick, snapshots (weather + temperature + conditions at a point) and fog choice. `player/PlayerWeather` delivers it to players: per-player weather, particles, effects and the wind speed modifier. `player/GrowthListener` applies growth curves.
+- `fx/` is the client layer. `FxTimeline` (pure, tested) generates the fog and sky data pack and the clock slots, and `WeatherBootstrap` writes and registers it at bootstrap. `SkyFx` sets per-player clock offsets, `PackBuilder` and `Sounds` build the resource pack (textures are drawn in code), `PackHost` serves it and tracks who has it, and `Displays` manages hidden, non-persistent display entities. The plugin is a Paper plugin (`paper-plugin.yml`); the command is a `BasicCommand`.
 - `event/` holds the scheduler and the `ActiveEvent` hooks. `events/` holds one class per event, keyed in `EventManager.configure`. A new event needs a class, a key there and a section in `events.yml`.
 - Regions come from Natural Resources' `ClimateMap` service through `world/ClimateSource`, with a biome fallback. Never load chunks in a hot path: check `isChunkLoaded` first.
 - `Settings` parses all three YAML files. `ConfigFilesTest` checks that the bundled files agree with each other and with the map's region keys.
