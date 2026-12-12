@@ -104,8 +104,8 @@ events:
     announce:
       message: "<dark_red>A distant eruption sends burning rocks across the world. Watch the skies!"
     sounds:
-      start: {fallback: minecraft:entity.blaze.ambient, volume: 0.9, pitch: 0.6}
-      end: {fallback: minecraft:block.fire.extinguish, volume: 0.7, pitch: 0.8}
+      start: {key: "minecraft:entity.blaze.ambient", volume: 0.9, pitch: 0.6}
+      end: {key: "minecraft:block.fire.extinguish", volume: 0.7, pitch: 0.8}
 
   tsunami:
     fog: {profile: sea_mist, density: 0.6}
