@@ -33,7 +33,7 @@ performance:
   spawn-tries: 6
   # Seconds a cached growth temperature stays valid per chunk.
   growth-cache-seconds: 30
-  # Players farther than this from a weather system centre skip particle work for it (blocks).
+  # Range in blocks for shared wind, snow and fog accent particles (16..512).
   view-distance: 160
 
 # Multiplies how fast systems move and age. Test aid; keep 1 in play (/uw timescale).
@@ -74,14 +74,19 @@ rain:
   real-lightning: false
   lightning-distance: [40, 160]
   # Snow where our temperature says snow but the biome would render rain: drawn as particles.
-  snow-particles: {particle: SNOWFLAKE, count: 40, spread: 10}
+  # Fraction of each six-minute local cycle with a snow shower. Systems can add more snow.
+  snow-coverage: 0.75
+  snowy-biomes: [minecraft:snowy_plains, minecraft:snowy_taiga, minecraft:snowy_beach, minecraft:snowy_slopes,
+                 minecraft:grove, minecraft:ice_spikes, minecraft:frozen_peaks, minecraft:jagged_peaks,
+                 minecraft:frozen_river, minecraft:frozen_ocean, minecraft:deep_frozen_ocean]
+  snow-particles: {particle: SNOWFLAKE, count: 60, spread: 18}
 
 wind:
   # Streak particles around players when the wind is at least min-strength.
   particles:
     enabled: true
     min-strength: 0.45
-    particle: CLOUD
+    particle: WHITE_ASH
     count: 6
     speed: 0.35
   # Leaves in forests on windy days (biome key contains one of these words).
@@ -102,7 +107,7 @@ wind:
 fog:
   enabled: true
   # Density steps between clear and full (2..32). More steps, smoother changes.
-  levels: 16
+  levels: 32
   # color: fog colour. distance: [fog end at full density, at the lightest density] in blocks.
   # Optional: sky (sky tint), clouds (cloud tint), light (tint of sunlit ground), darkness
   # (0..1, how much full density dims daylight), particle (accent particles drawn in the fog).
@@ -132,20 +137,20 @@ fog:
     minecraft:swamp: {profile: swamp, density: 0.45}
     minecraft:mangrove_swamp: {profile: swamp, density: 0.5}
     minecraft:dark_forest: {profile: mist, density: 0.25}
-  # Fog along every coast: over land within about distance blocks of open sea, and over sea
-  # near land. Needs Natural Resources for the coastline; otherwise beach biomes count.
+  # Mist fades inland over 80 blocks and grows denser over the configured offshore distance.
+  # Without Natural Resources the beach biomes use the floor density.
   shore:
     enabled: true
     profile: sea_mist
-    distance: 32
-    density: 0.55
-    # Strongest at dawn, thinning by afternoon: density × (floor + (1 − floor) × morning curve).
-    floor: 0.3
+    distance: 320
+    density: 0.95
+    # Minimum coast haze density. It rises smoothly toward density with distance from shore.
+    floor: 0.05
   # Precipitation adds mist: density = precipitation × this.
   rain-mist: 0.35
   storm-profile: storm
 
-# Event skies for each player: the eclipse darkening and its corona, the aurora's green night.
+# Event skies for each player: the eclipse darkening and its corona, the aurora's violet night.
 sky:
   enabled: true
 

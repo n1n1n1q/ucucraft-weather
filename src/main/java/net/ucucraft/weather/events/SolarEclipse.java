@@ -28,8 +28,7 @@ import org.bukkit.event.entity.CreatureSpawnEvent;
 /**
  * World-wide, daytime only. The sky and the light darken for every player in the world (their
  * own sky, through SkyFx), stars come out, and at totality the sun slips behind the moon: the
- * client draws the moon over the sun, and the weather pack's new-moon texture is a black disc
- * with a corona. Hostile mobs appear near exposed players with buffs; natural spawns are buffed.
+ * eclipse-only corona model follows the sun. Hostile mobs appear near exposed players with buffs; natural spawns are buffed.
  */
 public final class SolarEclipse extends ActiveEvent {
     public static final class Type extends EventType {
@@ -72,6 +71,12 @@ public final class SolarEclipse extends ActiveEvent {
         }
 
         @Override
+        public boolean suitableAt(WeatherService service, WorldWeather world, Location at) {
+            long t = world.world.getTime();
+            return t >= 1000 && t <= 9000;
+        }
+
+        @Override
         public Target forcedTarget(WeatherService service, WorldWeather world, Location at) {
             return new Target(null);
         }
@@ -98,6 +103,11 @@ public final class SolarEclipse extends ActiveEvent {
     private double darkness() {
         double d = Math.min(type.darkenTicks, durationTicks / 2.0);
         return Math.min(Shapes.smoothstep(0, d, age), 1 - Shapes.smoothstep(durationTicks - d, durationTicks, age));
+    }
+
+    @Override
+    public net.ucucraft.weather.world.FogChoice fog(double x, double z) {
+        return eventFog(darkness());
     }
 
     @Override

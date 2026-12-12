@@ -16,8 +16,7 @@ import java.util.zip.ZipOutputStream;
 import javax.imageio.ImageIO;
 
 /**
- * Builds the weather resource pack in memory: the eclipse corona (the new-moon texture, which
- * the plugin moves onto the sun during totality), item models for display-entity effects
+ * Builds the weather resource pack in memory: the eclipse-only corona, item models for display-entity effects
  * (aurora curtains, tsunami wave, eruption plume and lava jet) and sound events. Textures are
  * drawn here, so the pack needs no art files and is rebuilt on every start.
  */
@@ -25,10 +24,12 @@ public final class PackBuilder {
     public static final String NS = FxTimeline.NAMESPACE;
     /** Resource pack format of Minecraft 26.4. */
     public static final int RESOURCE_FORMAT = 104;
+    public static final int AURORA_PANELS = 48;
+    public static final int MAX_AURORA_PANELS = 80;
 
     /** Item models the plugin puts on display entities. */
     public static final String AURORA_GREEN = "aurora_green", AURORA_VIOLET = "aurora_violet", WAVE = "wave",
-        PLUME = "plume", LAVA_JET = "lava_jet";
+        PLUME = "plume", LAVA_JET = "lava_jet", ECLIPSE = "eclipse_corona";
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
@@ -36,6 +37,10 @@ public final class PackBuilder {
 
     /** Every file of the pack, path → bytes. */
     public static Map<String, byte[]> files() throws IOException {
+        return files(AURORA_PANELS);
+    }
+
+    private static Map<String, byte[]> files(int curtains) throws IOException {
         var out = new LinkedHashMap<String, byte[]>();
         JsonObject meta = new JsonObject(), pack = new JsonObject();
         pack.addProperty("description", "UCUCraft Weather: eclipse, aurora, waves, eruptions and sounds");
@@ -44,17 +49,28 @@ public final class PackBuilder {
         meta.add("pack", pack);
         json(out, "pack.mcmeta", meta);
 
-        out.put("assets/minecraft/textures/environment/celestial/moon/new_moon.png", png(corona(128)));
+        out.put("assets/" + NS + "/textures/item/" + ECLIPSE + ".png", png(corona(128)));
+        sheet(out, ECLIPSE, ECLIPSE);
 
-        texture(out, "aurora_green", aurora(32, 64, 24, 0x39FF9A, 0x2AD6FF, 1), 3);
-        texture(out, "aurora_violet", aurora(32, 64, 24, 0xB45CFF, 0xFF5C9E, 2), 3);
+        // Four adjacent display models crop the same animated sheet. More geometry doesn't
+        // require a full animation strip per entity, and neighbouring panels stay in phase.
+        for (int layer = 0; layer < 2; layer++) {
+            int panels = (curtains + 1 - layer) / 2;
+            for (int start = 0; start < panels; start += 4) {
+                int count = Math.min(4, panels - start);
+                String id = auroraModel(2 * start + layer);
+                texture(out, id, aurora(start, count, panels, layer == 1), layer == 1 ? 9 : 7);
+                for (int part = 0; part < count; part++) {
+                    String model = auroraModel(2 * (start + part) + layer);
+                    sheet(out, model, id, 16.0 * part / count, 16.0 * (part + 1) / count);
+                }
+            }
+        }
         texture(out, "wave", water(32, 16), 3);
         texture(out, "foam", foam(32, 8), 3);
         texture(out, "plume", plume(64, 8), 6);
         texture(out, "lava", lava(16, 16), 2);
 
-        sheet(out, AURORA_GREEN, "aurora_green");
-        sheet(out, AURORA_VIOLET, "aurora_violet");
         sheet(out, PLUME, "plume");
         model(out, LAVA_JET, lavaJet());
         model(out, WAVE, wave());
@@ -62,10 +78,19 @@ public final class PackBuilder {
         return out;
     }
 
+    public static String auroraModel(int index) {
+        String base = (index & 1) == 0 ? AURORA_GREEN : AURORA_VIOLET;
+        return index < 2 ? base : base + "_" + (index / 2);
+    }
+
     public static byte[] zip() throws IOException {
+        return zip(AURORA_PANELS);
+    }
+
+    static byte[] zip(int curtains) throws IOException {
         var bytes = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(bytes)) {
-            for (var e : files().entrySet()) {
+            for (var e : files(curtains).entrySet()) {
                 var entry = new ZipEntry(e.getKey());
                 entry.setTime(0);                       // stable hash across rebuilds
                 zip.putNextEntry(entry);
@@ -103,8 +128,21 @@ public final class PackBuilder {
 
     /** A flat two-sided sheet 3 × 3 blocks at scale 1. */
     private static void sheet(Map<String, byte[]> out, String id, String texture) {
+        sheet(out, id, texture, 0, 16);
+    }
+
+    private static void sheet(Map<String, byte[]> out, String id, String texture, double left, double right) {
         JsonObject model = base(texture);
-        model.get("elements").getAsJsonArray().add(element(new int[]{-16, -16, 8}, new int[]{32, 32, 8}, "#t", "north", "south"));
+        JsonObject plane = element(new int[]{-16, -16, 8}, new int[]{32, 32, 8}, "#t", "north", "south");
+        for (String side : new String[]{"north", "south"}) {
+            JsonArray uv = new JsonArray();
+            uv.add(left);
+            uv.add(0);
+            uv.add(right);
+            uv.add(16);
+            plane.getAsJsonObject("faces").getAsJsonObject(side).add("uv", uv);
+        }
+        model.getAsJsonArray("elements").add(plane);
         model(out, id, model);
     }
 
@@ -208,27 +246,60 @@ public final class PackBuilder {
         return img;
     }
 
-    /** Vertical curtain: bright rays over a soft band, colour shifting upward, drifting sideways. */
-    static BufferedImage aurora(int w, int h, int frames, int bottom, int top, long seed) {
-        var img = new BufferedImage(w, h * frames, BufferedImage.TYPE_INT_ARGB);
-        var noise = new Noise(seed);
+    /** Sample a continuous band of light in sky coordinates. All motion loops at the last frame. */
+    private static BufferedImage aurora(int start, int count, int panels, boolean high) {
+        final int size = 96, frames = 36;
+        var image = new BufferedImage(size, size * frames, BufferedImage.TYPE_INT_ARGB);
+        var noise = new Noise(high ? 73 : 11);
         for (int f = 0; f < frames; f++) {
-            double t = f / (double) frames;
-            for (int y = 0; y < h; y++) {
-                double v = 1 - y / (double) (h - 1);                                  // 0 bottom, 1 top
-                double band = Math.pow(Math.sin(Math.PI * Math.min(1, v * 1.15)), 1.2) * (v < 0.12 ? v / 0.12 : 1);
-                for (int x = 0; x < w; x++) {
-                    double u = x / (double) w;
-                    double rays = noise.periodic(u * 8 + t * 8, v * 0.6, 8) * 0.7 + noise.periodic(u * 3 - t * 3, 1.7, 3) * 0.5;
-                    double i = Math.clamp(band * (0.25 + rays), 0, 1) * edge(Math.abs(u - 0.5) * w, w * 0.5);
-                    int rgb = FxTimeline.lerpRgb(bottom, top, Math.pow(v, 1.6));
-                    double boost = 0.7 + 0.5 * i;
-                    img.setRGB(x, f * h + y, argb(clamp(235 * i), clamp(((rgb >> 16) & 255) * boost),
-                        clamp(((rgb >> 8) & 255) * boost), clamp((rgb & 255) * boost)));
+            double phase = 2 * Math.PI * f / frames;
+            for (int x = 0; x < size; x++) {
+                double u = (start + count * x / (double)(size - 1)) / panels;
+                double a = 2 * Math.PI * u;
+                // Long folds travel in one direction while small ripples run along their edge.
+                double wave = (high ? 1.35 : 1.85) * a + (high ? -phase + 1.6 : phase);
+                double pleat = 4.2 * a + 0.9 * Math.sin(wave) - phase;
+                double base = 0.235 + 0.088 * Math.sin(wave) + 0.041 * Math.sin(pleat)
+                    + 0.017 * Math.cos(3 * pleat + 0.7 * Math.sin(phase));
+                double drift = u + 0.012 * Math.sin(wave) + 0.006 * Math.sin(pleat);
+                double activity = noise.periodic(9 * drift, 2.2 + 0.7 * Math.sin(phase + a), 12);
+                double pulse = Math.pow(0.5 + 0.5 * Math.cos(2 * a - phase + 0.7 * Math.sin(pleat)), 4);
+                double height = 0.22 + 0.23 * activity + 0.17 * pulse;
+                double fade = Math.min(1, Math.min(u, 1 - u) * 7);
+                double luminosity = fade * fade * (3 - 2 * fade) * (0.53 + 0.36 * activity + 0.24 * pulse);
+                double tilt = (0.5 - u) * 0.045 + 0.008 * Math.sin(wave);
+                for (int y = 0; y < size; y++) {
+                    double v = 1 - y / (double)(size - 1);
+                    double dy = v - base;
+                    double field = drift - tilt * dy;
+                    double streaks = 0.35 * noise.periodic(43 * field, 1.2, 64)
+                        + 0.40 * noise.periodic(129 * field, 3.3, 160)
+                        + 0.25 * noise.periodic(287 * field, 2.6, 320);
+                    double ray = Math.min(1, 2.5 * streaks * streaks * streaks);
+                    double altitude = Math.max(0, dy) / height;
+                    double rim = gaussian(dy / 0.029);
+                    double halo = gaussian(dy / (dy < 0 ? 0.072 : 0.29));
+                    double veil = gaussian(dy / (dy < 0 ? 0.036 : height * (0.68 + 0.6 * ray)));
+                    double light = 0.17 * halo + 0.35 * rim + veil * (0.20 + 0.74 * ray);
+                    double opacity = luminosity * Math.min(1, light) * (high ? 0.68 : 0.94)
+                        * Math.min(1, (1 - v) * 6);
+                    // A thin pink fringe below the brightest green folds. Diffuse red-violet above.
+                    int low = high ? 0x59DFD4 : 0x56FF9E;
+                    int mid = high ? 0x8398EF : 0x42DEB8;
+                    int rgb = FxTimeline.lerpRgb(low, mid, Math.min(1, altitude * 1.8));
+                    rgb = FxTimeline.lerpRgb(rgb, high ? 0xF083AF : 0xAA82EB,
+                        Math.clamp((altitude - 0.48) * 1.45, 0, 1));
+                    rgb = FxTimeline.lerpRgb(rgb, 0xE9FFF1, 0.37 * rim * (0.45 + ray));
+                    rgb = FxTimeline.lerpRgb(rgb, 0xF477AD, (high ? 0.1 : 0.74) * pulse * gaussian((dy + 0.037) / 0.021));
+                    image.setRGB(x, f * size + y, (clamp(255 * opacity) << 24) | rgb);
                 }
             }
         }
-        return img;
+        return image;
+    }
+
+    private static double gaussian(double x) {
+        return Math.exp(-x * x);
     }
 
     /** Animated sea water: deep blue with moving light ripples, a little translucent. */

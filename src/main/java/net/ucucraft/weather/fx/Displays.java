@@ -56,6 +56,15 @@ public final class Displays implements Listener {
         });
     }
 
+    /** A translucent strip for clients using vanilla assets. */
+    public Display veil(Location at, org.bukkit.Color color) {
+        return at.getWorld().spawn(at, org.bukkit.entity.TextDisplay.class, d -> {
+            setup(d);
+            d.text(net.kyori.adventure.text.Component.text("     "));
+            d.setBackgroundColor(org.bukkit.Color.fromARGB(62, color.getRed(), color.getGreen(), color.getBlue()));
+        });
+    }
+
     private void setup(Display d) {
         d.setPersistent(false);
         d.setVisibleByDefault(false);

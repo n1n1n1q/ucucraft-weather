@@ -10,7 +10,26 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 /** data.yml: calendar offsets, registered volcanoes and event cooldowns. */
 public final class DataStore {
-    public record Volcano(int x, int z, double radius) {}
+    public record Volcano(int x, int z, Integer lowerX, Integer lowerY, Integer lowerZ, Integer upperY) {
+        public static Volcano read(Map<?, ?> m, int x, int z) {
+            return new Volcano(x, z,
+                m.get("lower-x") instanceof Number lx ? lx.intValue() : null,
+                m.get("lower-y") instanceof Number lo ? lo.intValue() : null,
+                m.get("lower-z") instanceof Number lz ? lz.intValue() : null,
+                m.get("upper-y") instanceof Number hi ? hi.intValue() : null);
+        }
+
+        Map<String, Object> fields() {
+            var map = new java.util.LinkedHashMap<String, Object>();
+            map.put("x", x);
+            map.put("z", z);
+            if (lowerX != null) map.put("lower-x", lowerX);
+            if (lowerY != null) map.put("lower-y", lowerY);
+            if (lowerZ != null) map.put("lower-z", lowerZ);
+            if (upperY != null) map.put("upper-y", upperY);
+            return map;
+        }
+    }
 
     private final File file;
     private final Logger log;
@@ -36,13 +55,13 @@ public final class DataStore {
         var out = new ArrayList<Volcano>();
         for (Map<?, ?> m : yaml.getMapList("worlds." + world + ".volcanoes"))
             if (m.get("x") instanceof Number x && m.get("z") instanceof Number z)
-                out.add(new Volcano(x.intValue(), z.intValue(), m.get("radius") instanceof Number r ? r.doubleValue() : 0));
+                out.add(Volcano.read(m, x.intValue(), z.intValue()));
         return out;
     }
 
     public void volcanoes(String world, List<Volcano> list) {
         yaml.set("worlds." + world + ".volcanoes", list.stream()
-            .map(v -> Map.of("x", v.x(), "z", v.z(), "radius", v.radius())).toList());
+            .map(Volcano::fields).toList());
         dirty = true;
     }
 
@@ -53,6 +72,15 @@ public final class DataStore {
 
     public void cooldownUntil(String world, String key, long until) {
         yaml.set("worlds." + world + ".cooldowns." + key, until);
+        dirty = true;
+    }
+
+    public long auroraNight(String world) {
+        return yaml.getLong("worlds." + world + ".aurora-night", Long.MIN_VALUE);
+    }
+
+    public void auroraNight(String world, long night) {
+        yaml.set("worlds." + world + ".aurora-night", night);
         dirty = true;
     }
 

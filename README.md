@@ -29,7 +29,7 @@ A roof pulls the result toward a shelter temperature, so greenhouses work. Deep 
 
 **What players get.** Updates run per player every 10 ticks (0.5 s); particles every 5 ticks.
 
-- **Rain and snow** are sent only to that player (`setPlayerWeather`), so neighbours can have different weather. Real world weather stays clear. Where the client would draw rain but the plugin's temperature says snow, snowflake particles fall instead. Thunderstorms add lightning effects nearby.
+- **Rain and snow** are sent only to that player (`setPlayerWeather`), so neighbours can have different weather. Real world weather stays clear. Where the client would draw rain but the plugin's temperature says snow, shared snowflake particles fall instead. Snowy biomes get additional showers for roughly 72% of each six-minute local cycle with the default settings. Set the biomes and coverage under `rain.snowy-biomes` and `rain.snow-coverage`. Thunderstorms add lightning effects nearby.
 - **Fog** is real client fog, like the nether's: it thickens with distance, tints the sky and darkens at night. Each player gets their own (see "Fog and sky" below). Fog sources:
   - persistent biome fog (pale garden, snowy slopes, swamps and more, scaled by season);
   - sea mist near any coast, strongest at dawn;
@@ -45,32 +45,37 @@ A roof pulls the result toward a shelter temperature, so greenhouses work. Deep 
 | Event | What happens |
 |---|---|
 | `solar_eclipse` | Sky darkens for the world. Buffed hostile mobs spawn near players and natural spawns are buffed. Cooler. |
-| `volcanic_eruption` | At a registered volcano: warning tremors, then a lava and smoke column, ash fog and heat. Magma bombs burst where they land without breaking blocks. |
-| `tsunami` | On a coast with a player near sea level: receding-water warning, then a spray wall rushing inland that knocks back and hurts. |
+| `volcanic_eruption` | At a registered volcano: warning tremors, then a lava and smoke column, ash fog and heat. Lava rises through the vent and spills down the slopes. Large magma bombs excavate craters and leave lava that cools to basalt and blackstone. |
+| `tsunami` | On a coast with a player near sea level: receding-water warning, then a a wall of water rushes inland, knocks back entities and floods low ground. The flood drains behind the crest. |
 | `heat_wave` / `cold_snap` | Regional temperature anomaly with a ramp, affecting growth and effects. |
 | `sandstorm` | Desert regions: dense sand fog, strong wind, slowness. |
-| `aurora` | Night, cold belts: coloured ribbons in the northern sky. |
-| `meteor_shower` | Night: streaks, and rare impacts that drop nuggets and shards. |
+| `aurora` | Night, cold belts: violet and green curtains in the northern sky. |
+| `meteor_shower` | Night: high, shared streaks and occasional impacts with thunder, craters and loot. |
+| `earthquake` | Tremors travel outward from the epicentre, throwing up debris and jolting players standing on the ground. |
+
+Each event has a fog profile and peak density in `events.yml`. Eruption ash peaks at 95%, sand at 90%, tsunami mist at 60%, earthquake dust at 42%, eclipse mist at 36%, heat haze at 35%, cold haze at 30%, meteor mist at 16% and aurora haze at 10%. A regional event fades with distance. Eclipse and aurora include their mist distances in the generated sky timelines, so restart after changing those two sky profiles.
 
 Other plugins can listen to `WeatherEventStartEvent` (cancellable), `WeatherEventEndEvent` and `SeasonChangeEvent`. Eclipse mobs carry the PDC tag `ucucraftweather:eclipse_mob`.
 
 ## Fog and sky
 
-The 26.x client takes fog colour and distance, sky colour, sky light and the sun and moon angles from datapack timelines that follow the overworld clock. The plugin's bootstrap (`paper-plugin.yml` → `WeatherBootstrap`) generates two timelines from `fog.profiles` before the server loads data packs. They change nothing in normal clock time and give every look (each fog profile at 16 densities, 10 eclipse levels, 6 aurora levels) its own range far in the future. `SkyFx` shifts each player's clock (`setPlayerTime`, relative) into the range of their look by a multiple of the moon cycle, so time of day and moon phase are unchanged. Profile colours and the profile list apply after a restart.
+The 26.x client takes fog colour and distance, sky colour, sky light and the sun and moon angles from datapack timelines that follow the overworld clock. The plugin's bootstrap (`paper-plugin.yml` → `WeatherBootstrap`) generates two timelines from `fog.profiles` before the server loads data packs. They change nothing in normal clock time and give every look (each fog profile at 32 densities, 10 eclipse levels, 6 aurora levels) its own range far in the future. `SkyFx` shifts each player's clock (`setPlayerTime`, relative) into the range of their look by a multiple of the moon cycle, so time of day and moon phase are unchanged. Fog fades between profiles and ignores brief changes under tree cover. Coast mist thins inland and thickens offshore. The Heartland gets lighter daytime haze. Profile colours and the profile list apply after a restart.
 
-- **Eclipse:** sky and light darken and stars come out. At totality the sun moves to the far side and the moon (on its new-moon phase) sits on the sun's place. The weather resource pack replaces the new-moon texture with a black disc and corona. Side effect: ordinary new-moon nights show that disc too.
-- **Aurora:** a deep green night sky, green-lit ground and brighter stars, plus animated light curtains (pack models on display entities only that player sees).
-- **Eruption:** ash fog and an orange-lit sky, a smoke plume and lava jet (pack models), bombs with fire trails that burst on landing, and lightning in the plume. Pyre is built into `events.yml`.
-- **Tsunami:** a wall of wave segments (pack model) that builds out at sea, rushes inland, shrinks up the shore and breaks on high ground, sweeping players, mobs, items and boats.
+- **Eclipse.** Totality has a dedicated timeline slot and corona model. The pack renders the disc at the sun's position. The ordinary eight moon phases keep their vanilla textures and timing.
+- **Aurora.** Each world rolls once per eligible night (85% by default) when a player is in a polar, subarctic or boreal belt and an event slot is available. The aurora uses its own nightly chance and ends by dawn. Snow and rain pause across these belts while the lights are visible. Look north for a continuous arc of green rays, a faint pink fringe and a higher violet veil. The 48 panels form two arcs around fixed anchors, with a nominal distance of 160 blocks. Short client render distances scale the arcs down. On long trips each arc fades out and reappears at a fresh anchor in turn. Without the pack, players see tapered translucent ribbons. Restart after changing `curtains.count` so the generated pack matches the number of panels.
+- **Eruption.** Run `/uw volcano add` at the volcano, then `/uw volcano bottom` in or directly above lava. Check the count of connected lava blocks at that Y. Run `/uw volcano top` at the desired final height. Each eruption rescans the connected lake, raises it one level, and spreads into the four side neighbours of each rising block. Each new edge can spread again on the next level. Walls block growth. The lake drains from the top down when the event ends or is stopped. Old radius values are ignored. Without explicit bounds, the plugin looks for surface lava at the registered point and a spillway in loaded terrain.
+- **Tsunami.** A wave rises offshore and carries players, mobs, items and boats inland. A shallow surge with taller channels puts real water on low ground as the crest passes. Water recedes behind it, including after an interrupted event.
+
 - **Resource pack:** built at startup, served on port 8102 next to the items pack (`resource-pack` in config.yml), copied to `UcucraftWeather-Pack.zip`. Players without it get real fog and skies, particles instead of models, and the vanilla `fallback` sounds.
 - **Sounds:** pack sound events (`ucucraft_weather:*`) built from vanilla files. Event sounds come from the event's direction and fade over `range` blocks, so they carry past vanilla's 16 blocks.
 
 ## Commands
 
-`/uweather`, alias `/uw`. `/uw info` is for everyone (`ucucraftweather.info`). The rest need `ucucraftweather.admin` (op).
+`/uweather`, alias `/uw`. `/uw`, `/uw guide` and `/uw info` are for everyone (`ucucraftweather.info`). The rest need `ucucraftweather.admin` (op).
 
 | Command | Purpose |
 |---|---|
+| `/uw` · `/uw guide` | Local weather panel and a field guide to the enabled weather systems, events and climate effects |
 | `/uw info` | Season, region, belt, temperature, conditions, precipitation, wind, fog, events here |
 | `/uw temp` | Temperature broken into its terms, plus growth percentages here |
 | `/uw debug [on\|off]` | Live HUD in the action bar |
@@ -80,7 +85,7 @@ The 26.x client takes fog colour and distance, sky colour, sky light and the sun
 | `/uw fog <profile\|eclipse\|aurora> [density] \| off \| auto` | Preview a fog profile or event sky for yourself |
 | `/uw pack` | Your pack status and sky look; resends the pack |
 | `/uw event [list\|start <key> [natural]\|stop [key\|all]]` | Run events. A forced start uses your position; `natural` uses the scheduler's own target rules |
-| `/uw volcano [add [radius]\|remove\|list]` | Register volcano craters for eruptions |
+| `/uw volcano [add\|bottom\|top\|remove\|list]` | Register a volcano and mark its lava lake and top height |
 | `/uw timescale <x>` | Speed up system motion and lifetime for testing (0 freezes) |
 | `/uw selftest` | In-game consistency checks |
 | `/uw reload` | Reload all three files; running events end cleanly |
@@ -110,9 +115,9 @@ Durations are written like `90s`, `30m` or `1h30m`. Particles, sounds and effect
 
 - **Fog uses the player clock.** Another plugin setting player time would fight it. Worlds must stay below about 1.5 billion ticks of full time (years of uptime); the plugin warns near it. The data pack replaces the `minecraft:in_overworld` timeline tag to put its timeline before `day`.
 - **Rain is on or off per player.** The client has no rain intensity per player, and it decides rain or snow by biome. Deserts and savannas never show rain, though the plugin still reports it.
-- **Events are visual and gameplay-only.** Eruptions and tsunamis do not edit terrain, so there is nothing to restore and no chunk loading. Their models are non-persistent display entities, removed on end and swept on chunk load after a crash.
+- **Terrain changes.** Meteor and magma-bomb explosions leave permanent craters. Crater lava recedes after the event ends. Runoff and magma deposits cool into rock. A chunk stores its own fluid cleanup records so pending cooling and drainage resume when it loads. Natural lava, existing water and blocks placed by players during cleanup keep their state.
 - **No server-side rain effects.** Real weather stays clear, so vanilla rain effects (crop hydration, fire extinguishing, tridents' Riptide, fishing speed) do not follow local rain.
-- **Performance.** Work is per player and analytical: a dozen systems sampled per update, a cached shore scan and temperatures cached per chunk for growth. Nothing loads chunks.
+- **Performance.** Work is per player and analytical: a dozen systems sampled per update, a cached shore scan and temperatures cached per chunk for growth. Fluid fronts and impact checks visit loaded chunks. Expired fluid cells are processed in batches.
 
 ## Build
 

@@ -21,6 +21,11 @@ import org.bukkit.block.Block;
 public final class WeatherService {
     private final Logger log;
     private final DataStore data;
+    private final DisasterFluids fluids = new DisasterFluids();
+
+    public DisasterFluids fluids() {
+        return fluids;
+    }
     private Settings settings;
     private ClimateSource climate;
     private final Temperature temperature;
@@ -171,6 +176,17 @@ public final class WeatherService {
         int x = loc.getBlockX(), y = loc.getBlockY(), z = loc.getBlockZ();
         ClimateSource.Local local = climate.at(world, x, y, z);
         Atmosphere.Sample sample = w.atmosphere.sample(x, z, w.seconds);
+        boolean snowyBiome = world.isChunkLoaded(x >> 4, z >> 4)
+            && settings.rain.snowyBiomes().contains(world.getBiome(x, y, z).getKey().toString());
+        boolean aurora = events.auroraAt(loc);
+        if (aurora) {
+            // Clear weather systems as well as the extra snowy-biome showers.
+            sample = new Atmosphere.Sample(0, 0, 0, 0, sample.wind());
+        } else if (snowyBiome) {
+            double snow = Snowfall.intensity(world.getGameTime(), world.getSeed(), x, z, settings.rain.snowCoverage());
+            sample = new Atmosphere.Sample(Math.max(sample.precipitation(), snow), sample.storm(), sample.fog(),
+                Math.max(sample.cloud(), snow), sample.wind());
+        }
         Vec eventWind = events.wind(world, x, z);
         if (eventWind != null) sample = new Atmosphere.Sample(sample.precipitation(), sample.storm(), sample.fog(),
             sample.cloud(), sample.wind().plus(eventWind));
@@ -180,8 +196,8 @@ public final class WeatherService {
             settings.calendar.seasonalSwing(date.yearFraction()), sample, events.temperature(world, x, z));
         Temperature.Breakdown t = temperature.compute(in);
         double heat = felt && t.total() < settings.thresholds.cold() + 10 ? heatSource(loc) : 0;
-        Set<Conditions> conditions = Conditions.of(sample, t.total() + heat, date.timeOfDay(), settings.thresholds);
-        return new Snapshot(local, sample, t, conditions, date, exposed, heat);
+        Set<Conditions> conditions = Conditions.of(sample, t.total() + heat, date.timeOfDay(), settings.thresholds, snowyBiome);
+        return new Snapshot(local, sample, t, conditions, date, exposed, heat, aurora);
     }
 
     /** Temperature for growth at a block, without player-only terms. */
@@ -209,37 +225,58 @@ public final class WeatherService {
         if (!f.enabled()) return FogChoice.NONE;
         // Deep under the surface (caves, mines) the sky's fog does not reach.
         World world = w.world;
-        if (!s.exposed() && world.isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)
-                && loc.getBlockY() < world.getHighestBlockYAt(loc.getBlockX(), loc.getBlockZ()) - settings.temperature.undergroundDepth())
-            return FogChoice.NONE;
+        if (!s.exposed() && world.isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) {
+            int ground = s.local().mapped() ? s.local().surfaceY() : world.getHighestBlockYAt(
+                loc.getBlockX(), loc.getBlockZ(), org.bukkit.HeightMap.MOTION_BLOCKING_NO_LEAVES);
+            if (loc.getBlockY() < ground - settings.temperature.undergroundDepth()) return FogChoice.NONE;
+        }
+        FogChoice event = events.fog(loc);
+        if (s.aurora()) return event == null ? FogChoice.NONE : event;
         double seasonFog = s.date().season().fog();
         FogChoice best = FogChoice.NONE;
         Biome biome = loc.getBlock().getBiome();
         Settings.BiomeFog bf = f.biomes().get(biome.getKey().toString());
-        if (bf != null) best = best.max(new FogChoice(bf.profile(), Shapes.clamp01(bf.density() * seasonFog), "biome"));
-        if (f.shore() && s.exposed() && shore.isShore(this, w, loc))
-            best = best.max(new FogChoice(f.shoreProfile(), Shapes.clamp01(f.shoreDensity() * seasonFog * morning(s.date().timeOfDay())), "shore"));
-        if (s.weather().fog() > 0) best = best.max(new FogChoice("mist", s.weather().fog(), "fog bank"));
+        double ambient = ambientFog(s.date().timeOfDay(), "heartland".equals(s.local().region()));
+        if (bf != null) best = best.max(new FogChoice(bf.profile(), Shapes.clamp01(bf.density() * seasonFog * ambient), "biome"));
+        if (f.shore()) {
+            double coast = shore.coastDistance(this, w, loc, s.local().openSea());
+            if (coast >= 0) {
+                // Distance from the coast thickens mist offshore and thins it inland.
+                double density = s.local().openSea()
+                    ? coastDensity(coast) * seasonFog * (0.78 + 0.22 * ambient)
+                    : f.shoreFloor() * (1 - Shapes.smoothstep(16, 80, coast)) * ambient;
+                if (density > 0.01) best = best.max(new FogChoice(f.shoreProfile(), Shapes.clamp01(density), "coast"));
+            } else if (shore.isShore(this, w, loc)) {
+                best = best.max(new FogChoice(f.shoreProfile(), f.shoreFloor() * ambient, "shore"));
+            }
+        }
+        if (s.weather().fog() > 0) best = best.max(new FogChoice("mist", s.weather().fog() * ambient, "fog bank"));
         double rainMist = s.weather().precipitation() * f.rainMist();
         if (rainMist > 0)
             best = best.max(new FogChoice(s.weather().storm() >= settings.thresholds.storm() ? f.stormProfile() : "mist", rainMist, "rain"));
-        FogChoice event = events.fog(w.world, loc.getX(), loc.getZ());
         if (event != null) best = best.max(event);
         return best;
     }
 
-    /** Coastal fog by time of day: thickest just after dawn, thinnest in the evening. */
-    private double morning(double timeOfDay) {
-        double floor = settings.fog.shoreFloor();
-        // timeOfDay 0 = 06:00. Peak about 06:45 (0.03), lowest about 18:45 (0.53).
-        double curve = 0.5 + 0.5 * Math.cos(2 * Math.PI * (timeOfDay - 0.03));
-        return floor + (1 - floor) * curve;
+    private static double ambientFog(double time, boolean heartland) {
+        double day = Shapes.smoothstep(0.015, 0.15, time) * (1 - Shapes.smoothstep(0.40, 0.55, time));
+        double dawn = Math.exp(-Math.pow(Math.sin(Math.PI * time), 2) / 0.035);
+        return 0.78 + 0.22 * dawn - (heartland ? 0.55 : 0.29) * day;
+    }
+
+    private double coastDensity(double distance) {
+        double near = settings.fog.shoreFloor();
+        double far = settings.fog.shoreDensity();
+        double progress = Shapes.smoothstep(16, settings.fog.shoreDistance(), distance);
+        return near + (far - near) * progress;
     }
 
     /** Per-player cache of the coastline test, refreshed after moving 8 blocks. */
     public static final class ShoreCache {
         private int x = Integer.MIN_VALUE, z;
         private boolean value;
+        private double coastDistance = -1;
+        private int coastX = Integer.MIN_VALUE, coastZ;
 
         boolean isShore(WeatherService service, WorldWeather w, Location loc) {
             int bx = loc.getBlockX(), bz = loc.getBlockZ();
@@ -253,6 +290,22 @@ public final class WeatherService {
                 value = key.contains("beach") || key.contains("shore") || key.equals("mushroom_fields");
             }
             return value;
+        }
+
+        private boolean sea;
+        private World cachedWorld;
+
+        double coastDistance(WeatherService service, WorldWeather w, Location loc, boolean openSea) {
+            int bx = loc.getBlockX(), bz = loc.getBlockZ();
+            if (cachedWorld != w.world || openSea != sea || Math.abs(bx - coastX) >= 8 || Math.abs(bz - coastZ) >= 8) {
+                cachedWorld = w.world;
+                sea = openSea;
+                coastX = bx;
+                coastZ = bz;
+                Double mapped = service.climate.coastDistance(w.world, bx, bz, openSea ? service.settings.fog.shoreDistance() : 80);
+                coastDistance = mapped == null ? -1 : mapped;
+            }
+            return coastDistance;
         }
     }
 

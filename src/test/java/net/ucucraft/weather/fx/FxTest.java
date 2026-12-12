@@ -46,6 +46,23 @@ class FxTest {
     }
 
     @Test
+    void celestialSlotsIncludeTheirOwnHaze() {
+        var t = new FxTimeline(LOOKS, 16, new FxTimeline.SkyMist("ash", 0.35), new FxTimeline.SkyMist("mist", 0.1));
+        var file = t.datapack("test").get("data/ucucraft_weather/timeline/fx_pre.json");
+        var keys = JsonParser.parseString(file).getAsJsonObject().getAsJsonObject("tracks")
+            .getAsJsonObject("minecraft:visual/fog_end_distance").getAsJsonArray("keyframes");
+        for (int slot : List.of(t.layout().eclipseSlot(10), t.layout().auroraSlot(6))) {
+            float distance = 65536;
+            for (var frame : keys) {
+                if (frame.getAsJsonObject().get("ticks").getAsLong() > FxTimeline.clientTime(0, slot)) break;
+                distance = frame.getAsJsonObject().get("value").getAsFloat();
+            }
+            assertEquals(slot == t.layout().eclipseSlot(10) ? FxTimeline.fogEnd(LOOKS.get(1), 0.35)
+                : FxTimeline.fogEnd(LOOKS.get(0), 0.1), distance, 0.26);
+        }
+    }
+
+    @Test
     void fogThickensWithDensity() {
         var ash = LOOKS.get(1);
         assertEquals(7, FxTimeline.fogEnd(ash, 1), 1e-9);
@@ -59,14 +76,10 @@ class FxTest {
         var layout = new FxTimeline(LOOKS, 16).layout();
         long full = 5_123_456L;
         for (int slot = 0; slot < layout.slots(); slot++) {
-            long t = FxTimeline.clientTime(full, slot, 0);
+            long t = FxTimeline.clientTime(full, slot);
             assertEquals(full % 24_000, t % 24_000, "time of day");
             assertEquals((full / 24_000) % 8, (t / 24_000) % 8, "moon phase");
             assertTrue(t >= FxTimeline.BASE + slot * FxTimeline.SLOT && t < FxTimeline.BASE + (slot + 1) * FxTimeline.SLOT, "inside slot");
-            long eclipse = FxTimeline.clientTime(full, slot, FxTimeline.daysToNewMoon(full));
-            assertEquals(FxTimeline.NEW_MOON_DAY, (eclipse / 24_000) % 8, "eclipse shows the new moon");
-            assertEquals(full % 24_000, eclipse % 24_000);
-            assertTrue(eclipse < FxTimeline.BASE + (slot + 1) * FxTimeline.SLOT);
         }
     }
 
@@ -110,7 +123,8 @@ class FxTest {
                     assertTrue(files.containsKey(path), e.getKey() + " -> " + path);
                 }
         assertArrayEquals(PackBuilder.zip(), PackBuilder.zip(), "stable bytes, stable hash");
-        var corona = ImageIO.read(new ByteArrayInputStream(files.get("assets/minecraft/textures/environment/celestial/moon/new_moon.png")));
+        assertFalse(files.containsKey("assets/minecraft/textures/environment/celestial/moon/new_moon.png"));
+        var corona = ImageIO.read(new ByteArrayInputStream(files.get("assets/ucucraft_weather/textures/item/eclipse_corona.png")));
         assertEquals(0xFF000000, corona.getRGB(corona.getWidth() / 2, corona.getHeight() / 2), "black disc");
     }
 }

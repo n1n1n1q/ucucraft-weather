@@ -9,7 +9,7 @@ import org.bukkit.configuration.ConfigurationSection;
 public final class FxConfig {
     private FxConfig() {}
 
-    public static final int DEFAULT_LEVELS = 16;
+    public static final int DEFAULT_LEVELS = 32;
 
     public static int levels(ConfigurationSection fog) {
         return fog == null ? DEFAULT_LEVELS : Math.clamp(fog.getInt("levels", DEFAULT_LEVELS), 2, 32);

@@ -19,7 +19,7 @@ import java.util.function.IntFunction;
  *
  * <p>Two timelines are generated. {@code fx_pre} runs before vanilla {@code day}, so the
  * day-night multipliers still darken fog at night. {@code fx_post} runs after it, for values the
- * day timeline would override: the sun and moon angles (eclipse) and the night sky tint (aurora).
+ * day timeline would override: the sun angle (eclipse) and the night sky tint (aurora).
  *
  * <p>Pure Java (Gson only): the bootstrap writes the datapack with it before the server loads,
  * and the plugin maps looks to clock offsets with the same layout.
@@ -30,13 +30,11 @@ public final class FxTimeline {
     public static final long PERIOD = 192_000;
     /** First tick of the first slot. Worlds stay far below it (about 2.4 years of uptime). */
     public static final long BASE = 8_000L * PERIOD;
-    /** Ticks per slot: one moon cycle plus room to move to another phase. */
+    /** Ticks per slot: reserved span for one look. */
     public static final long SLOT = 2 * PERIOD;
     public static final int ECLIPSE_LEVELS = 10, AURORA_LEVELS = 6;
     /** Eclipse levels from here on are totality: the sun hides behind the moon. */
     public static final int TOTALITY = 9;
-    /** Day of the 8-day moon cycle on which the moon is new. */
-    public static final int NEW_MOON_DAY = 4;
     /** Data pack format of Minecraft 26.4. */
     public static final int DATA_FORMAT = 129;
 
@@ -87,26 +85,27 @@ public final class FxTimeline {
         }
     }
 
-    /**
-     * The client clock for a slot: same time of day and (unless {@code dayShift}) moon phase as
-     * {@code fullTime}, inside the slot.
-     *
-     * @param dayShift whole days added, 0..7, to show another moon phase
-     */
-    public static long clientTime(long fullTime, int slot, int dayShift) {
-        return BASE + slot * SLOT + Math.floorMod(fullTime, PERIOD) + Math.floorMod(dayShift, 8) * 24_000L;
+    /** Equivalent time inside a look, preserving the local day and vanilla lunar phase. */
+    public static long clientTime(long fullTime, int slot) {
+        return BASE + slot * SLOT + Math.floorMod(fullTime, PERIOD);
     }
 
-    /** Days to add to {@code fullTime} so the client's moon is new. */
-    public static int daysToNewMoon(long fullTime) {
-        int day = (int) Math.floorMod(fullTime / 24_000, 8L);
-        return Math.floorMod(NEW_MOON_DAY - day, 8);
+    public record SkyMist(String profile, double peak, double minimumEnd) {
+        public SkyMist(String profile, double peak) { this(profile, peak, 0); }
     }
 
     private final Layout layout;
     private final Map<String, FogLook> looks;
 
+    private final SkyMist eclipseMist, auroraMist;
+
     public FxTimeline(List<FogLook> fogs, int levels) {
+        this(fogs, levels, null, null);
+    }
+
+    public FxTimeline(List<FogLook> fogs, int levels, SkyMist eclipseMist, SkyMist auroraMist) {
+        this.eclipseMist = eclipseMist;
+        this.auroraMist = auroraMist;
         var map = new LinkedHashMap<String, FogLook>();
         for (FogLook f : fogs) map.put(f.key(), f);
         this.looks = Collections.unmodifiableMap(map);
@@ -117,6 +116,21 @@ public final class FxTimeline {
 
     public Layout layout() {
         return layout;
+    }
+
+    /** Vanilla day.json uses a cubic Bezier ease from noon to the following noon. */
+    public static double sunRadians(long time) {
+        double phase = Math.floorMod(time - 6000, 24000) / 24000.0;
+        double lo = 0, hi = 1;
+        for (int i = 0; i < 16; i++) {
+            double mid = (lo + hi) * 0.5;
+            if (bezier(mid, 0.362, 0.638) < phase) lo = mid; else hi = mid;
+        }
+        return 2 * Math.PI * bezier((lo + hi) * 0.5, 0.241, 0.759);
+    }
+
+    private static double bezier(double t, double a, double b) {
+        return 3 * (1-t) * (1-t) * t * a + 3 * (1-t) * t*t * b + t*t*t;
     }
 
     // Values per slot
@@ -140,6 +154,21 @@ public final class FxTimeline {
         return s >= 0 && s < AURORA_LEVELS ? s + 1 : 0;
     }
 
+    private SkyMist skyMist(int slot) {
+        return eclipseLevel(slot) > 0 ? eclipseMist : auroraLevel(slot) > 0 ? auroraMist : null;
+    }
+
+    private FogLook distanceLook(int slot) {
+        SkyMist mist = skyMist(slot);
+        return mist == null || mist.peak() <= 0 ? fogAt(slot) : looks.get(mist.profile());
+    }
+
+    private double distanceDensity(int slot) {
+        SkyMist mist = skyMist(slot);
+        return mist == null ? fogDensity(slot) : mist.peak() * Math.max(eclipseLevel(slot) / (double) ECLIPSE_LEVELS,
+            auroraLevel(slot) / (double) AURORA_LEVELS);
+    }
+
     /** Fog end distance of a profile at density d: geometric from far to near. */
     static double fogEnd(FogLook f, double d) {
         return f.far() * Math.pow(f.near() / f.far(), d);
@@ -148,6 +177,17 @@ public final class FxTimeline {
     /** Fog start as a share of the end: a soft edge when light, nether-like when thick. */
     static double fogStart(FogLook f, double d) {
         return fogEnd(f, d) * (0.4 - 0.32 * d);
+    }
+
+    // Converge on the same distant, almost transparent haze when switching profiles.
+    private double renderEnd(FogLook f, int slot) {
+        double d = distanceDensity(slot);
+        double end = fogEnd(f, d);
+        SkyMist sky = skyMist(slot);
+        if (sky != null) return Math.max(end, sky.minimumEnd());
+        if (d >= 0.25) return end;
+        double t = Math.clamp((d - 1.0 / layout.levels()) / (0.25 - 1.0 / layout.levels()), 0, 1);
+        return end * Math.pow(Math.max(384, f.far()) / end, 1 - t);
     }
 
     // Generation
@@ -184,25 +224,25 @@ public final class FxTimeline {
         var tracks = new LinkedHashMap<String, JsonObject>();
         tracks.put("minecraft:visual/fog_color", track("alpha_blend", "#00000000", slot -> {
             FogLook f = fogAt(slot);
-            if (f != null) return argb(0.3 + 0.7 * fogDensity(slot), f.fog());
+            if (f != null) return argb(Math.min(1, 1.4 * fogDensity(slot)), f.fog());
             int e = eclipseLevel(slot);
             return e > 0 ? argb(0.9 * e / ECLIPSE_LEVELS, 0x0A0D18) : null;
         }));
         tracks.put("minecraft:visual/fog_start_distance", track("add", 0f, slot -> {
-            FogLook f = fogAt(slot);
-            return f == null ? null : round(fogStart(f, fogDensity(slot)));
+            FogLook f = distanceLook(slot);
+            return f == null ? null : round(renderEnd(f, slot) * (0.4 - 0.32 * distanceDensity(slot)));
         }));
         tracks.put("minecraft:visual/fog_end_distance", track("minimum", 65536f, slot -> {
-            FogLook f = fogAt(slot);
-            return f == null ? null : round(fogEnd(f, fogDensity(slot)));
+            FogLook f = distanceLook(slot);
+            return f == null ? null : round(renderEnd(f, slot));
         }));
         tracks.put("minecraft:visual/sky_fog_end_distance", track("minimum", 65536f, slot -> {
-            FogLook f = fogAt(slot);
-            return f == null ? null : round(fogEnd(f, fogDensity(slot)) * 1.2);
+            FogLook f = distanceLook(slot);
+            return f == null ? null : round(renderEnd(f, slot) * 1.2);
         }));
         tracks.put("minecraft:visual/cloud_fog_end_distance", track("minimum", 65536f, slot -> {
-            FogLook f = fogAt(slot);
-            return f == null ? null : round(fogEnd(f, fogDensity(slot)) * 2.5);
+            FogLook f = distanceLook(slot);
+            return f == null ? null : round(renderEnd(f, slot) * 2.5);
         }));
         tracks.put("minecraft:visual/sky_color", track("alpha_blend", "#00000000", slot -> {
             FogLook f = fogAt(slot);
@@ -240,29 +280,28 @@ public final class FxTimeline {
 
     private JsonObject post() {
         var tracks = new LinkedHashMap<String, JsonObject>();
-        // Totality: the sun goes to the far side and the (new, corona-textured) moon takes its place.
+        // Totality reserves the sun position for the eclipse-only corona display.
         tracks.put("minecraft:visual/sun_angle", track("add", 0f, slot -> eclipseLevel(slot) >= TOTALITY ? 180f : null));
-        tracks.put("minecraft:visual/moon_angle", track("add", 0f, slot -> eclipseLevel(slot) >= TOTALITY ? 180f : null));
-        // Aurora: a deep green night sky, green-lit ground and brighter stars. After day, so night does not erase it.
+        // Aurora: a dark blue sky, faint green ground light and brighter stars. After day, so night does not erase it.
         tracks.put("minecraft:visual/sky_color", track("alpha_blend", "#00000000", slot -> {
             int a = auroraLevel(slot);
-            return a > 0 ? argb(0.6 * a / AURORA_LEVELS, 0x0C4A3C) : null;
+            return a > 0 ? argb(0.52 * a / AURORA_LEVELS, 0x101B34) : null;
         }));
         tracks.put("minecraft:visual/fog_color", track("alpha_blend", "#00000000", slot -> {
             int a = auroraLevel(slot);
-            return a > 0 ? argb(0.5 * a / AURORA_LEVELS, 0x0B3330) : null;
+            return a > 0 ? argb(0.42 * a / AURORA_LEVELS, 0x1C3A42) : null;
         }));
         tracks.put("minecraft:visual/sky_light_color", track("alpha_blend", "#00000000", slot -> {
             int a = auroraLevel(slot);
-            return a > 0 ? argb(0.7 * a / AURORA_LEVELS, 0x6CFFC0) : null;
+            return a > 0 ? argb(0.45 * a / AURORA_LEVELS, 0xA6E6DA) : null;
         }));
         tracks.put("minecraft:visual/sky_light_factor", track("multiply", 1f, slot -> {
             int a = auroraLevel(slot);
-            return a > 0 ? round2(1 + 0.35 * a / AURORA_LEVELS) : null;
+            return a > 0 ? round2(1 + 0.16 * a / AURORA_LEVELS) : null;
         }));
         tracks.put("minecraft:visual/star_brightness", track("maximum", 0f, slot -> {
             int a = auroraLevel(slot);
-            return a > 0 ? round2(0.5 + 0.3 * a / AURORA_LEVELS) : null;
+            return a > 0 ? round2(0.50 + 0.22 * a / AURORA_LEVELS) : null;
         }));
         return timeline(tracks);
     }

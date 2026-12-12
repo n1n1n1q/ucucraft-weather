@@ -92,14 +92,20 @@ public final class PackHost implements Listener {
         }
     }
 
+    private int auroraPanels = PackBuilder.AURORA_PANELS;
+
+    /** Panel count matches the panorama in the pack until it is rebuilt. */
+    public int auroraPanels() { return auroraPanels; }
+
     /** Builds the pack, writes a copy for merging into other packs, and re-sends it if it changed. */
-    public void build(Path copy) {
+    public void build(Path copy, int curtains) {
         try {
-            byte[] data = PackBuilder.zip();
+            byte[] data = PackBuilder.zip(curtains);
             Files.createDirectories(copy.getParent());
             Files.write(copy, data);
             String hash = sha1(data);
             boolean changed = !hash.equals(sha1);
+            auroraPanels = curtains;
             bytes = data;
             sha1 = hash;
             if (changed) for (Player p : Bukkit.getOnlinePlayers()) send(p);

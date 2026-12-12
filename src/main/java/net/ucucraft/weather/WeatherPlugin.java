@@ -10,6 +10,7 @@ import net.ucucraft.weather.command.WeatherCommand;
 import net.ucucraft.weather.fx.Displays;
 import net.ucucraft.weather.fx.Fx;
 import net.ucucraft.weather.fx.FxTimeline;
+import net.ucucraft.weather.fx.PackBuilder;
 import net.ucucraft.weather.fx.PackHost;
 import net.ucucraft.weather.fx.SkyFx;
 import net.ucucraft.weather.player.GrowthListener;
@@ -45,7 +46,9 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         fx = new Fx(this, new PackHost(getLogger()), new Displays(this), new SkyFx(WeatherBootstrap.loadedLayout()));
         service.fx(fx);
         configureFx(settings);
-        fx.pack().build(new File(getDataFolder(), "UcucraftWeather-Pack.zip").toPath());
+        fx.pack().build(new File(getDataFolder(), "UcucraftWeather-Pack.zip").toPath(),
+            Math.clamp(settings.events.getInt("events.aurora.curtains.count", PackBuilder.AURORA_PANELS),
+                1, PackBuilder.MAX_AURORA_PANELS));
         if (!fx.sky().active())
             getLogger().warning("The fog and sky data pack is not loaded, so fog, eclipse and aurora skies are off. "
                 + "Restart the server once (the plugin's bootstrap registers it before worlds load).");
@@ -53,6 +56,9 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         growth = new GrowthListener(service);
         var pm = getServer().getPluginManager();
         pm.registerEvents(players, this);
+        pm.registerEvents(service.fluids(), this);
+        for (var world : getServer().getWorlds())
+            for (var chunk : world.getLoadedChunks()) service.fluids().resume(chunk);
         pm.registerEvents(growth, this);
         pm.registerEvents(service.events(), this);
         pm.registerEvents(this, this);
@@ -91,6 +97,7 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         var yaml = YamlConfiguration.loadConfiguration(new File(getDataFolder(), name));
         var bundled = getResource(name);
         if (bundled != null) yaml.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(bundled, StandardCharsets.UTF_8)));
+        yaml.options().copyDefaults(true);
         return yaml;
     }
 
@@ -101,7 +108,10 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         var scheduler = getServer().getScheduler();
         tasks.add(scheduler.runTaskTimer(this, service::tickAtmosphere, perf.atmosphereInterval(), perf.atmosphereInterval()));
         tasks.add(scheduler.runTaskTimer(this, players::update, 5, perf.playerInterval()));
+        tasks.add(scheduler.runTaskTimer(this, players::updateSky, 6, 2));
         tasks.add(scheduler.runTaskTimer(this, players::particles, 7, perf.particleInterval()));
+        tasks.add(scheduler.runTaskTimer(this, service.fluids()::tick, 4, 5));
+        tasks.add(scheduler.runTaskTimer(this, service.fluids()::drainVents, 1, 1));
         tasks.add(scheduler.runTaskTimer(this, service.events()::tick, 3, net.ucucraft.weather.event.EventManager.TICK));
     }
 

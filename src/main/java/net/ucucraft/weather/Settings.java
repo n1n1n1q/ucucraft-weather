@@ -23,7 +23,7 @@ public final class Settings {
     public record HeatSources(boolean enabled, int radius, double warmth, Set<Material> blocks) {}
 
     public record Rain(double lightningPerMinute, boolean realLightning, double[] lightningDistance,
-                       ParticleSpec snow, int snowCount, double snowSpread) {}
+                       ParticleSpec snow, int snowCount, double snowSpread, Set<String> snowyBiomes, double snowCoverage) {}
 
     public record WindFx(boolean particles, double particleMin, ParticleSpec particle, int count, double speed,
                          boolean leaves, ParticleSpec leaf, int leafCount, List<String> leafBiomes,
@@ -44,7 +44,11 @@ public final class Settings {
     public record WindSpeed(boolean enabled, double min, double tailwind, double headwind) {}
 
     /** @param exposed null when the rule applies indoors and out */
-    public record Rule(Set<Conditions> when, Boolean exposed, List<EffectSpec> effects, int freezeTicks, float exhaustion) {}
+    public record Rule(Set<Conditions> when, Boolean exposed, List<EffectSpec> effects, int freezeTicks, float exhaustion) {
+        public boolean matches(Set<Conditions> conditions, boolean openSky) {
+            return conditions.containsAll(when) && (exposed == null || exposed == openSky);
+        }
+    }
 
     public record Effects(boolean enabled, WindSpeed windSpeed, List<Rule> rules) {}
 
@@ -138,7 +142,8 @@ public final class Settings {
         ConfigurationSection snow = section(config, "rain.snow-particles");
         rain = new Rain(config.getDouble("rain.lightning-per-minute", 4), config.getBoolean("rain.real-lightning", false),
             Specs.range(config.get("rain.lightning-distance"), 80), Specs.particle(snow, "rain.snow-particles", log),
-            snow.getInt("count", 40), snow.getDouble("spread", 10));
+            snow.getInt("count", 40), snow.getDouble("spread", 10), Set.copyOf(config.getStringList("rain.snowy-biomes")),
+            Shapes.clamp01(config.getDouble("rain.snow-coverage", 0.75)));
 
         ConfigurationSection wp = section(config, "wind.particles"), wl = section(config, "wind.leaves");
         windFx = new WindFx(wp.getBoolean("enabled", true), wp.getDouble("min-strength", 0.45),
@@ -171,7 +176,7 @@ public final class Settings {
         if (!profiles.containsKey("mist")) log.warning("fog.profiles: a 'mist' profile is expected for rain and fog banks");
         fog = new Fog(config.getBoolean("fog.enabled", true), config.getBoolean("sky.enabled", true), FxConfig.levels(fogSection),
             Collections.unmodifiableMap(profiles), Map.copyOf(biomeFog),
-            config.getBoolean("fog.shore.enabled", true), shoreProfile, Math.clamp(config.getInt("fog.shore.distance", 32), 8, 128),
+            config.getBoolean("fog.shore.enabled", true), shoreProfile, Math.clamp(config.getInt("fog.shore.distance", 320), 32, 512),
             Shapes.clamp01(config.getDouble("fog.shore.density", 0.55)), Shapes.clamp01(config.getDouble("fog.shore.floor", 0.3)),
             config.getDouble("fog.rain-mist", 0.35), stormProfile);
 

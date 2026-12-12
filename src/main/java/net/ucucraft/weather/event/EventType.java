@@ -3,9 +3,7 @@ package net.ucucraft.weather.event;
 import java.util.List;
 import java.util.random.RandomGenerator;
 import java.util.logging.Logger;
-import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.title.Title;
 import net.ucucraft.weather.WeatherService;
 import net.ucucraft.weather.util.Specs;
 import net.ucucraft.weather.util.Specs.EffectSpec;
@@ -18,7 +16,9 @@ import org.bukkit.entity.Player;
 /** A configured kind of event: decides where it can start and creates running instances. */
 public abstract class EventType {
     /** Where an event starts; center null for a world-wide event. */
-    public record Target(Location center) {}
+    public record Target(Location center, net.ucucraft.weather.world.DataStore.Volcano volcano) {
+        public Target(Location center) { this(center, null); }
+    }
 
     public final String key;
     protected final ConfigurationSection config;
@@ -26,11 +26,15 @@ public abstract class EventType {
     public final double weight;
     public final long[] duration;
     public final long cooldown;
+    public final String fogProfile;
+    public final double fogDensity;
     public final SoundSpec startSound, loopSound, endSound;
     private final String message, title, subtitle;
 
     protected EventType(String key, ConfigurationSection config, Logger log) {
         this.key = key;
+        fogProfile = config.getString("fog.profile");
+        fogDensity = Math.clamp(config.getDouble("fog.density", 0), 0, 1);
         this.config = config;
         this.enabled = config.getBoolean("enabled", true);
         this.weight = Math.max(0, config.getDouble("weight", 1));
@@ -47,6 +51,11 @@ public abstract class EventType {
     /** Target for a natural start now, or null if the event cannot start. */
     public abstract Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random);
 
+    /** Whether this event's local effects and announcement belong at a player's location. */
+    public boolean suitableAt(WeatherService service, WorldWeather world, Location at) {
+        return true;
+    }
+
     /** Target for a forced start (command) at a location; world-wide events ignore it. */
     public Target forcedTarget(WeatherService service, WorldWeather world, Location at) {
         return new Target(at);
@@ -61,10 +70,8 @@ public abstract class EventType {
 
     public void announce(Player player) {
         var mm = MiniMessage.miniMessage();
-        if (!message.isBlank()) player.sendMessage(mm.deserialize(message));
-        if (!title.isBlank() || !subtitle.isBlank())
-            player.showTitle(Title.title(title.isBlank() ? Component.empty() : mm.deserialize(title),
-                subtitle.isBlank() ? Component.empty() : mm.deserialize(subtitle)));
+        String text = !message.isBlank() ? message : title.isBlank() ? subtitle : title + (subtitle.isBlank() ? "" : " <gray>· " + subtitle);
+        if (!text.isBlank()) player.sendActionBar(mm.deserialize(text));
     }
 
     /** An extra named sound of this event (sounds.<name>), or null. */

@@ -65,7 +65,7 @@ public abstract class ActiveEvent {
         age += ticks;
         if (type.loopSound != null && type.loopSound.intervalMillis() > 0) {
             long now = System.currentTimeMillis();
-            if (now - lastLoop >= type.loopSound.intervalMillis()) {
+            if (lastLoop == Long.MIN_VALUE || now - lastLoop >= type.loopSound.intervalMillis()) {
                 lastLoop = now;
                 for (Player p : audience()) type.loopSound.play(p, soundSource(p), pack(p));
             }
@@ -93,6 +93,16 @@ public abstract class ActiveEvent {
         if (spec != null) spec.play(p, source, pack(p));
     }
 
+    /** Do not expand the loaded area to resolve the edge of a terrain blast. */
+    protected boolean impactBlast(Location at, float power, boolean fire) {
+        if (power <= 0) return true;
+        int reach = (int)Math.ceil(power * 2) + 1;
+        for (int x = (at.getBlockX() - reach) >> 4; x <= (at.getBlockX() + reach) >> 4; x++)
+            for (int z = (at.getBlockZ() - reach) >> 4; z <= (at.getBlockZ() + reach) >> 4; z++)
+                if (!world.isChunkLoaded(x, z)) return false;
+        return world.createExplosion(at, power, fire, true);
+    }
+
     protected abstract void update(int ticks);
 
     /** Cleans up. Override to undo changes; call super for the end sound. */
@@ -112,7 +122,12 @@ public abstract class ActiveEvent {
 
     /** Fog this event brings at a point, or null. */
     public FogChoice fog(double x, double z) {
-        return null;
+        return eventFog(falloff(x, z) * envelope());
+    }
+
+    protected FogChoice eventFog(double strength) {
+        return type.fogProfile == null || type.fogDensity <= 0 ? null
+            : new FogChoice(type.fogProfile, type.fogDensity * Shapes.clamp01(strength), type.key);
     }
 
     /** Wind this event adds at a point, or null. */
@@ -126,6 +141,10 @@ public abstract class ActiveEvent {
 
     public boolean covers(double x, double z) {
         return center == null || Math.hypot(x - center.getX(), z - center.getZ()) <= radius;
+    }
+
+    public boolean covers(Location at) {
+        return covers(at.getX(), at.getZ());
     }
 
     /** 0..1 strength at a point: full inside 70% of the radius, fading to the edge. */
@@ -147,7 +166,8 @@ public abstract class ActiveEvent {
         var out = new ArrayList<Player>();
         double r2 = radius * radius * 1.44;
         for (Player p : world.getPlayers())
-            if (center == null || p.getLocation().distanceSquared(center.clone().add(0, p.getLocation().getY() - center.getY(), 0)) <= r2)
+            if ((center == null || p.getLocation().distanceSquared(center.clone().add(0, p.getLocation().getY() - center.getY(), 0)) <= r2)
+                    && type.suitableAt(service, weather, p.getLocation()))
                 out.add(p);
         return out;
     }

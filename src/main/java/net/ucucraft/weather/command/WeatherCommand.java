@@ -15,6 +15,7 @@ import net.ucucraft.weather.model.Calendar;
 import net.ucucraft.weather.player.GrowthListener;
 import net.ucucraft.weather.player.PlayerWeather;
 import net.ucucraft.weather.util.Durations;
+import net.ucucraft.weather.world.CraterLake;
 import net.ucucraft.weather.world.DataStore;
 import net.ucucraft.weather.world.FogChoice;
 import net.ucucraft.weather.world.Snapshot;
@@ -23,6 +24,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import io.papermc.paper.command.brigadier.BasicCommand;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
+import net.ucucraft.weather.events.Aurora;
 import net.ucucraft.weather.events.VolcanicEruption;
 import net.ucucraft.weather.fx.SkyFx;
 import org.bukkit.command.CommandSender;
@@ -30,7 +32,7 @@ import org.bukkit.entity.Player;
 
 /** /uweather: inspection for everyone with the info permission, and the admin test commands. */
 public final class WeatherCommand implements BasicCommand {
-    private static final List<String> SUBS = List.of("info", "temp", "debug", "season", "system", "wind", "fog", "event",
+    private static final List<String> SUBS = List.of("info", "guide", "temp", "debug", "season", "system", "wind", "fog", "event",
         "volcano", "pack", "timescale", "selftest", "reload");
 
     private final WeatherPlugin plugin;
@@ -55,8 +57,8 @@ public final class WeatherCommand implements BasicCommand {
     }
 
     private boolean run(CommandSender sender, String[] args) {
-        String sub = args.length == 0 ? "info" : args[0].toLowerCase(Locale.ROOT);
-        if (!sub.equals("info") && !sender.hasPermission("ucucraftweather.admin")) {
+        String sub = args.length == 0 ? "weather" : args[0].toLowerCase(Locale.ROOT);
+        if (!List.of("weather", "guide", "info").contains(sub) && !sender.hasPermission("ucucraftweather.admin")) {
             error(sender, "You need ucucraftweather.admin for that.");
             return true;
         }
@@ -85,6 +87,7 @@ public final class WeatherCommand implements BasicCommand {
             return true;
         }
         switch (sub) {
+            case "weather", "guide" -> WeatherDialog.open(plugin, player, w, sub.equals("guide"));
             case "info" -> info(player, w);
             case "temp" -> temp(player, w);
             case "debug" -> {
@@ -283,6 +286,10 @@ public final class WeatherCommand implements BasicCommand {
             case "list" -> {
                 long now = System.currentTimeMillis();
                 for (EventType t : events.types()) {
+                    if (t instanceof Aurora.Type a) {
+                        info(p, t.key + (a.enabled ? "" : " (disabled)") + ", " + Math.round(a.nightlyChance * 100) + "% per eligible night");
+                        continue;
+                    }
                     long cd = service().data().cooldownUntil(w.world.getName(), t.key) - now;
                     info(p, t.key + (t.enabled ? "" : " (disabled)") + ", weight " + t.weight + " × season "
                         + w.date(service().settings().calendar).season().event(t.key) + (cd > 0 ? ", cooldown " + Durations.format(cd) : ""));
@@ -294,17 +301,34 @@ public final class WeatherCommand implements BasicCommand {
                     error(p, "Usage: /uw event start <" + String.join("|", events.types().stream().map(e -> e.key).toList()) + "> [natural]");
                     return;
                 }
+                if (t instanceof Aurora.Type && events.running(w.world, t.key)) {
+                    error(p, "An aurora is already active. Look north from a cold belt at night.");
+                    return;
+                }
+                if (t instanceof VolcanicEruption.Type && events.running(w.world, t.key)) {
+                    error(p, "An eruption is already running in this world.");
+                    return;
+                }
                 boolean natural = args.length > 3 && args[3].equalsIgnoreCase("natural");
                 EventType.Target target = natural ? t.pickTarget(service(), w, ThreadLocalRandom.current())
                     : t.forcedTarget(service(), w, p.getLocation());
                 if (target == null) {
+                    if (t instanceof Aurora.Type) {
+                        error(p, !Aurora.Type.night(w) ? "Auroras need night (13000–22500 ticks)."
+                            : "Start the aurora from a polar, subarctic or boreal belt. Check /uw info.");
+                        return;
+                    }
+                    if (t instanceof VolcanicEruption.Type && !natural) {
+                        error(p, "No usable lava lake. Set /uw volcano bottom in the lava and /uw volcano top above it.");
+                        return;
+                    }
                     error(p, t.key + " cannot start naturally right now (time of day, belt, region, coast or volcano).");
                     return;
                 }
                 ActiveEvent e = events.start(t, w, target, !natural);
                 if (e == null) error(p, "Another plugin cancelled " + t.key + ".");
                 else ok(p, "Started " + t.key + " for " + Durations.format(e.durationTicks * 50)
-                    + (e.center != null ? " at " + e.center.getBlockX() + " " + e.center.getBlockZ() + ", radius " + Math.round(e.radius) : " world-wide") + ".");
+                    + (e instanceof Aurora ? " over the cold belts" : e.center != null ? " at " + e.center.getBlockX() + " " + e.center.getBlockZ() + ", radius " + Math.round(e.radius) : " world-wide") + ".");
             }
             case "stop" -> {
                 String key = args.length > 2 && !args[2].equalsIgnoreCase("all") ? args[2] : null;
@@ -315,7 +339,7 @@ public final class WeatherCommand implements BasicCommand {
                 if (active.isEmpty()) info(p, "No events running in " + w.world.getName() + ".");
                 for (ActiveEvent e : active)
                     info(p, e.key() + ": " + Durations.format(e.remainingTicks() * 50) + " left"
-                        + (e.center != null ? ", at " + e.center.getBlockX() + " " + e.center.getBlockZ() + " r " + Math.round(e.radius) : ", world-wide"));
+                        + (e instanceof Aurora ? ", cold belts" : e.center != null ? ", at " + e.center.getBlockX() + " " + e.center.getBlockZ() + " r " + Math.round(e.radius) : ", world-wide"));
             }
         }
     }
@@ -326,12 +350,50 @@ public final class WeatherCommand implements BasicCommand {
         var list = new ArrayList<>(service().data().volcanoes(world));
         Location l = p.getLocation();
         switch (op) {
-            case "add" -> {
-                double radius = args.length > 2 ? parseDouble(args[2], 0) : 0;
-                list.add(new DataStore.Volcano(l.getBlockX(), l.getBlockZ(), radius));
+            case "bottom", "top" -> {
+                DataStore.Volcano near = list.stream().min(Comparator.comparingDouble(v -> Math.hypot(v.x() - l.getX(), v.z() - l.getZ()))).orElse(null);
+                if (near == null || Math.hypot(near.x() - l.getX(), near.z() - l.getZ()) > 128) {
+                    error(p, "No volcano within 128 blocks. Add one first with /uw volcano add.");
+                    return;
+                }
+                Integer bottom = near.lowerY(), top = near.upperY();
+                Integer x = near.lowerX(), z = near.lowerZ();
+                boolean settingBottom = op.equals("bottom");
+                if (settingBottom) {
+                    var seed = service().fluids().lakeSeed(l.getBlock());
+                    if (seed == null) {
+                        error(p, "Stand in the lava or directly above it to set the bottom.");
+                        return;
+                    }
+                    bottom = seed.getY();
+                    x = seed.getX();
+                    z = seed.getZ();
+                } else top = l.getBlockY();
+                if (bottom != null && top != null && bottom >= top) {
+                    error(p, "The bottom point must be below the top point.");
+                    return;
+                }
+                list.set(list.indexOf(near), new DataStore.Volcano(near.x(), near.z(), x, bottom, z, top));
                 service().data().volcanoes(world, list);
                 service().data().saveIfDirty();
-                ok(p, "Volcano registered at " + l.getBlockX() + " " + l.getBlockZ() + ". Stand on the crater when adding.");
+                if (settingBottom) {
+                    var seed = w.world.getBlockAt(x, bottom, z);
+                    ok(p, "Bottom set at " + x + " " + bottom + " " + z + ". Scanning the lake...");
+                    CraterLake.preview(plugin, seed, service().fluids(), count -> {
+                        if (p.isOnline()) info(p, "Found " + count + " connected lava blocks at Y " + seed.getY() + ".");
+                    });
+                } else ok(p, "Volcano top set to Y " + top + ".");
+            }
+            case "add" -> {
+                if (args.length != 2) {
+                    error(p, "Use /uw volcano add, then /uw volcano bottom and /uw volcano top.");
+                    return;
+                }
+                list.removeIf(v -> v.x() == l.getBlockX() && v.z() == l.getBlockZ());
+                list.add(new DataStore.Volcano(l.getBlockX(), l.getBlockZ(), null, null, null, null));
+                service().data().volcanoes(world, list);
+                service().data().saveIfDirty();
+                ok(p, "Volcano registered at " + l.getBlockX() + " " + l.getBlockZ() + ". Set its bounds with /uw volcano bottom and /uw volcano top.");
             }
             case "remove" -> {
                 DataStore.Volcano near = list.stream().min(Comparator.comparingDouble(v -> Math.hypot(v.x() - l.getX(), v.z() - l.getZ()))).orElse(null);
@@ -348,7 +410,9 @@ public final class WeatherCommand implements BasicCommand {
                 var all = service().events().type("volcanic_eruption") instanceof VolcanicEruption.Type t
                     ? t.volcanoes(service(), world) : list;
                 if (all.isEmpty()) info(p, "No volcanoes in " + world + ". /uw volcano add while standing on a crater.");
-                for (DataStore.Volcano v : all) info(p, "Volcano at " + v.x() + " " + v.z() + (v.radius() > 0 ? ", radius " + v.radius() : "")
+                for (DataStore.Volcano v : all) info(p, "Volcano at " + v.x() + " " + v.z()
+                    + (v.lowerY() == null ? ", bottom auto" : ", bottom " + Objects.requireNonNullElse(v.lowerX(), v.x()) + "," + v.lowerY() + "," + Objects.requireNonNullElse(v.lowerZ(), v.z()))
+                    + (v.upperY() == null ? ", top auto" : ", top Y " + v.upperY())
                     + (list.contains(v) ? "" : " (built in, events.yml)"));
             }
         }
@@ -386,7 +450,7 @@ public final class WeatherCommand implements BasicCommand {
             if (!t.enabled) continue;
             boolean volcano = t.key.equals("volcanic_eruption");
             if (volcano && t instanceof VolcanicEruption.Type vt && vt.volcanoes(service(), w.world.getName()).isEmpty())
-                info(p, "  ! volcanic_eruption: no volcanoes in this world (/uw volcano add); forced starts use your position");
+                info(p, "  ! volcanic_eruption: no volcanoes in this world (/uw volcano add); register a lava lake first");
         }
         var fx = service().fx();
         fails += check(p, fx != null && fx.sky().active(), "Fog and sky data pack loaded (" + (fx != null && fx.sky().active()
@@ -433,7 +497,7 @@ public final class WeatherCommand implements BasicCommand {
     private List<String> complete(CommandSender sender, String[] args) {
         Stream<String> opts = Stream.empty();
         boolean admin = sender.hasPermission("ucucraftweather.admin");
-        if (args.length == 1) opts = admin ? SUBS.stream() : Stream.of("info");
+        if (args.length == 1) opts = admin ? SUBS.stream() : Stream.of("info", "guide");
         else if (admin) {
             String sub = args[0].toLowerCase(Locale.ROOT);
             Settings st = service().settings();
@@ -444,7 +508,7 @@ public final class WeatherCommand implements BasicCommand {
                 case "wind" -> Stream.of("show", "set", "reset");
                 case "fog" -> Stream.concat(st.fog.profiles().keySet().stream(), Stream.of("eclipse", "aurora", "off", "auto"));
                 case "event" -> Stream.of("status", "list", "start", "stop");
-                case "volcano" -> Stream.of("list", "add", "remove");
+                case "volcano" -> Stream.of("list", "add", "bottom", "top", "remove");
                 case "timescale" -> Stream.of("1", "10", "60", "0");
                 default -> Stream.empty();
             };

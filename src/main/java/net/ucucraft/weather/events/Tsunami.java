@@ -17,6 +17,7 @@ import net.ucucraft.weather.util.Specs.SoundSpec;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.*;
@@ -28,7 +29,7 @@ import org.joml.Vector3f;
  * rising roar while a wall of water builds on the horizon. Then the wave rushes inland: a line
  * of wave segments (pack model; spray walls without the pack) that shrinks as it runs up the
  * shore and breaks against high ground. Everything it reaches below its crest is swept inland:
- * players, mobs, items and boats. Hurt once, fires put out. No blocks change.
+ * players, mobs, items and boats. Hurt once, fires put out. Water in the moving front drains behind the crest.
  */
 public final class Tsunami extends ActiveEvent {
     public static final class Type extends EventType {
@@ -40,7 +41,7 @@ public final class Tsunami extends ActiveEvent {
         public Type(String key, ConfigurationSection c, Logger log) {
             super(key, c, log);
             warningTicks = Specs.duration(c, "warning", 20_000) / 50;
-            radiusBlocks = Math.max(24, c.getDouble("radius", 120));
+            radiusBlocks = Math.clamp(c.getDouble("radius", 120), 24, 240);
             height = Math.clamp(c.getDouble("height", 14), 3, 40);
             runUp = Math.max(10, c.getDouble("run-up", 90));
             startDistance = Math.clamp(c.getDouble("start-distance", 110), 30, 150);
@@ -69,6 +70,13 @@ public final class Tsunami extends ActiveEvent {
                 if (seaward(service, world, at) != null) return new Target(at.clone());
             }
             return null;
+        }
+
+        @Override
+        public boolean suitableAt(WeatherService service, WorldWeather world, Location at) {
+            int sea = world.world.getSeaLevel();
+            return at.getBlockY() <= sea + height && at.getBlockY() >= sea - 8
+                && seaward(service, world, at) != null;
         }
 
         static Vec seaward(WeatherService service, WorldWeather world, Location at) {
@@ -151,7 +159,10 @@ public final class Tsunami extends ActiveEvent {
     @Override
     protected void update(int ticks) {
         double cx = center.getX(), cz = center.getZ(), f = front(), h = height(f);
-        List<Player> near = audience();
+        List<Player> near = new ArrayList<>();
+        double sight = type.radiusBlocks + 320;
+        for (Player p : world.getPlayers())
+            if (Math.hypot(p.getX() - cx, p.getZ() - cz) < sight) near.add(p);
         boolean moving = age >= type.warningTicks;
         if (!moving) {
             // The sea draws back: bubbles and churn along the waterline.
@@ -166,7 +177,10 @@ public final class Tsunami extends ActiveEvent {
         placeSegments(f, h);
         models(near, f);
         spray(near, f);
-        if (moving) sweep(f);
+        if (moving) {
+            floodFront(f);
+            sweep(f);
+        }
     }
 
     /** Crest height of each segment over the ground it is crossing (NaN where the wave has broken). */
@@ -178,7 +192,7 @@ public final class Tsunami extends ActiveEvent {
                 s.crest = Double.NaN;
                 continue;
             }
-            int ground = world.getHighestBlockYAt(bx, bz);
+            int ground = world.getHighestBlockYAt(bx, bz, org.bukkit.HeightMap.OCEAN_FLOOR);
             double top = sea + h;
             s.crest = top - Math.max(sea - 2, ground) < 1 ? Double.NaN : top;
         }
@@ -192,7 +206,7 @@ public final class Tsunami extends ActiveEvent {
             double x = center.getX() + inland.x() * f + across.x() * s.side, z = center.getZ() + inland.z() * f + across.z() * s.side;
             int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
             if (!world.isChunkLoaded(bx >> 4, bz >> 4)) continue;
-            double base = Double.isNaN(s.crest) ? sea - 2 : Math.max(sea - 2, world.getHighestBlockYAt(bx, bz) - 1);
+            double base = Double.isNaN(s.crest) ? sea - 2 : Math.max(sea - 2, world.getHighestBlockYAt(bx, bz, org.bukkit.HeightMap.OCEAN_FLOOR) - 1);
             double tall = Double.isNaN(s.crest) ? 0.01 : s.crest - base;
             Location at = new Location(world, x, base, z);
             if (s.display == null || !s.display.isValid()) {
@@ -227,10 +241,28 @@ public final class Tsunami extends ActiveEvent {
             for (Segment s : segments) {
                 if (Double.isNaN(s.crest)) continue;
                 double x = center.getX() + inland.x() * f + across.x() * s.side, z = center.getZ() + inland.z() * f + across.z() * s.side;
-                if (Math.hypot(x - p.getLocation().getX(), z - p.getLocation().getZ()) > 128) continue;
+                if (Math.hypot(x - p.getLocation().getX(), z - p.getLocation().getZ()) > 320) continue;
                 p.spawnParticle(Particle.SPLASH, x, s.crest, z, model ? 12 : 40, type.segment / 2, 0.6, 1.5, 0.3, null, true);
                 p.spawnParticle(Particle.CLOUD, x, s.crest + 0.5, z, model ? 2 : 6, type.segment / 2, 0.5, 1, 0.03, null, true);
                 if (!model) p.spawnParticle(Particle.FALLING_WATER, x, (s.crest + sea) / 2, z, 30, type.segment / 2, (s.crest - sea) / 2, 1.5, 0, null, true);
+            }
+        }
+    }
+
+    /** A moving ridge and surge channels of real water, renewed as the front travels. */
+    private void floodFront(double f) {
+        for (Segment s : segments) {
+            if (Double.isNaN(s.crest)) continue;
+            for (int i = 0; i < type.segment; i++) {
+                double side = s.side - type.segment / 2 + i;
+                int x = (int) Math.floor(center.getX() + inland.x() * f + across.x() * side);
+                int z = (int) Math.floor(center.getZ() + inland.z() * f + across.z() * side);
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                int top = Math.min(world.getMaxHeight() - 1, (int) s.crest);
+                int base = Math.max(sea - 1, world.getHighestBlockYAt(x, z, org.bukkit.HeightMap.OCEAN_FLOOR) + 1);
+                int surge = i % 4 == 0 ? top : Math.min(top, base + 2);
+                for (int y = base; y <= surge; y++)
+                    service.fluids().place(world.getBlockAt(x, y, z), Material.WATER, 0, 1200);
             }
         }
     }

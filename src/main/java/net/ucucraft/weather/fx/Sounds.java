@@ -63,9 +63,9 @@ public final class Sounds {
         event("aurora.shimmer", new Layer("block/amethyst/shimmer", 0.9, 0.5), new Layer("block/amethyst/resonate1", 0.8, 0.5),
             new Layer("block/amethyst/resonate3", 0.8, 0.6), new Layer("block/beacon/ambient", 0.5, 1.6));
 
-        event("meteor.whoosh", new Layer("fireworks/launch1", 1, 0.5), new Layer("mob/ghast/fireball4", 0.8, 0.5), new Layer("mob/breeze/whirl", 1, 0.5));
-        event("meteor.impact", new Layer("fireworks/largeblast_far1", 1, 0.6), new Layer("random/explode2", 1, 0.6), new Layer("random/explode4", 1, 0.6));
-        event("meteor.ambient", new Layer("fireworks/twinkle_far1", 0.6, 0.6), new Layer("fireworks/blast_far1", 0.5, 0.5));
+        event("meteor.whoosh", new Layer("mob/ghast/fireball4", 0.9, 0.65), new Layer("item/trident/throw1", 1, 0.55));
+        event("meteor.impact", numbered("ambient/weather/thunder", 1, 3, 1, 0.65));
+        event("meteor.ambient", numbered("ambient/nether/soulsand_valley/wind", 1, 4, 0.4, 1.15));
 
         event("sandstorm.wind", numbered("ambient/nether/soulsand_valley/wind", 1, 4, 1, 0.9));
         event("sandstorm.gust", numbered("block/sand/sand", 1, 6, 0.7, 0.6));

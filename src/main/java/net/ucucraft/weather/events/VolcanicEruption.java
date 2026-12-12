@@ -13,16 +13,18 @@ import net.ucucraft.weather.fx.PackBuilder;
 import net.ucucraft.weather.model.Shapes;
 import net.ucucraft.weather.util.Specs;
 import net.ucucraft.weather.util.Specs.SoundSpec;
+import net.ucucraft.weather.world.CraterLake;
 import net.ucucraft.weather.world.DataStore;
 import net.ucucraft.weather.world.FogChoice;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.GameMode;
+import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.*;
-import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.util.Vector;
 import org.joml.Vector3f;
 
@@ -30,35 +32,42 @@ import org.joml.Vector3f;
  * At a volcano (built-in list in events.yml, plus /uw volcano add): tremors and gas, then the
  * eruption. A blast, a towering ash plume over a jet of lava (pack models; particles without the
  * pack), lightning in the plume, magma bombs that arc out trailing fire and smoke and burst
- * where they land, ash fog darkening the sky for miles, and heat. Breaks no blocks.
+ * where they land, ash fog, heat and lava flows that cool after the eruption.
  */
 public final class VolcanicEruption extends ActiveEvent {
     public static final class Type extends EventType {
-        final double radiusBlocks, ashRadius, temperature, bombsPerSecond, bombDamage, bombDamageRadius, trigger, lightningPerMinute;
+        final double shakeDistance, ashRadius, temperature, bombsPerSecond, bombDamage, bombDamageRadius, trigger, lightningPerMinute;
         final double[] bombSpeed;
         final long warningTicks;
         final boolean shake, fire;
+        final float power, bombSize;
+        final int flowLength;
+        final long coolingDelay;
         final List<DataStore.Volcano> builtIn = new ArrayList<>();
         final Map<DataStore.Volcano, String> builtInWorld = new HashMap<>();
         final SoundSpec blast, bomb, lava, rumble;
 
         public Type(String key, ConfigurationSection c, Logger log) {
             super(key, c, log);
-            radiusBlocks = Math.max(16, c.getDouble("radius", 120));
-            ashRadius = Math.max(radiusBlocks, c.getDouble("ash-radius", 600));
-            trigger = Math.max(radiusBlocks, c.getDouble("trigger-distance", 600));
+            shakeDistance = Math.max(0, c.getDouble("shake-distance", 240));
+            ashRadius = Math.max(16, c.getDouble("ash-radius", 600));
+            trigger = Math.max(16, c.getDouble("trigger-distance", 600));
             warningTicks = Specs.duration(c, "warning", 30_000) / 50;
             temperature = c.getDouble("temperature", 5);
             shake = c.getBoolean("shake", true);
             lightningPerMinute = Math.max(0, c.getDouble("plume-lightning-per-minute", 6));
-            bombsPerSecond = Math.max(0, c.getDouble("bombs.per-second", 3));
+            bombsPerSecond = Math.clamp(c.getDouble("bombs.per-second", 0.6), 0, 8);
             bombSpeed = Specs.range(c.get("bombs.speed"), 1.2);
             bombDamage = c.getDouble("bombs.damage", 6);
             bombDamageRadius = c.getDouble("bombs.damage-radius", 3);
+            power = (float) Math.clamp(c.getDouble("bombs.explosion-power", 3), 0, 8);
+            bombSize = (float) Math.clamp(c.getDouble("bombs.size", 2.6), 1, 6);
+            flowLength = Math.clamp(c.getInt("lava.flow-length", 90), 4, 256);
+            coolingDelay = Math.max(0, Specs.duration(c, "lava.cool-after", 60_000));
             fire = c.getBoolean("bombs.fire", false);
             for (Map<?, ?> m : c.getMapList("volcanoes"))
                 if (m.get("x") instanceof Number x && m.get("z") instanceof Number z) {
-                    var v = new DataStore.Volcano(x.intValue(), z.intValue(), m.get("radius") instanceof Number r ? r.doubleValue() : 0);
+                    var v = DataStore.Volcano.read(m, x.intValue(), z.intValue());
                     builtIn.add(v);
                     builtInWorld.put(v, m.get("world") == null ? null : String.valueOf(m.get("world")));
                 }
@@ -92,12 +101,23 @@ public final class VolcanicEruption extends ActiveEvent {
                         options.add(v);
                         break;
                     }
-            if (options.isEmpty()) return null;
-            DataStore.Volcano v = options.get(random.nextInt(options.size()));
-            return new Target(crater(world, v));
+            while (!options.isEmpty()) {
+                var target = crater(service, world.world, options.remove(random.nextInt(options.size())));
+                if (target != null) return target;
+            }
+            return null;
         }
 
-        /** Forced: the nearest volcano within 1000 blocks, else the given spot. */
+        @Override
+        public boolean suitableAt(WeatherService service, WorldWeather world, Location at) {
+            var volcanoes = volcanoes(service, world.world.getName());
+            if (volcanoes.isEmpty()) return true;
+            for (DataStore.Volcano v : volcanoes)
+                if (Math.hypot(at.getX() - v.x(), at.getZ() - v.z()) <= trigger) return true;
+            return false;
+        }
+
+        /** Forced: the nearest volcano within 1000 blocks with a usable lake at the saved bottom. */
         @Override
         public Target forcedTarget(WeatherService service, WorldWeather world, Location at) {
             DataStore.Volcano best = null;
@@ -109,69 +129,92 @@ public final class VolcanicEruption extends ActiveEvent {
                     best = v;
                 }
             }
-            return new Target(best != null ? crater(world, best) : at.clone());
+            return best == null ? null : crater(service, world.world, best);
         }
 
-        /**
-         * The vent: the highest lava within the crater radius if its chunks are loaded (the lava
-         * lake), else the surface at the registered point, else y 160.
-         */
-        static Location crater(WorldWeather world, DataStore.Volcano v) {
-            var w = world.world;
-            int r = (int) Math.max(8, Math.min(48, v.radius() > 0 ? v.radius() : 32));
-            double sx = 0, sz = 0;
-            int n = 0, top = Integer.MIN_VALUE;
-            for (int dx = -r; dx <= r; dx += 4)
-                for (int dz = -r; dz <= r; dz += 4) {
-                    int x = v.x() + dx, z = v.z() + dz;
-                    if (dx * dx + dz * dz > r * r || !w.isChunkLoaded(x >> 4, z >> 4)) continue;
-                    var b = w.getHighestBlockAt(x, z);
-                    if (b.getType() != Material.LAVA) continue;
-                    if (b.getY() > top) {
-                        top = b.getY();
-                        sx = sz = n = 0;
-                    }
-                    if (b.getY() >= top - 1) {
-                        sx += x;
-                        sz += z;
-                        n++;
+        private static Target crater(WeatherService service, World w, DataStore.Volcano v) {
+            int x = Objects.requireNonNullElse(v.lowerX(), v.x());
+            int z = Objects.requireNonNullElse(v.lowerZ(), v.z());
+            if (!w.isChunkLoaded(x >> 4, z >> 4)) return null;
+            int y = v.lowerY() == null ? w.getHighestBlockYAt(x, z) : v.lowerY();
+            if (y < w.getMinHeight() || y >= w.getMaxHeight()) return null;
+            Block seed = service.fluids().lakeSeed(w.getBlockAt(x, y, z));
+            if (seed == null) return null;
+            int bottom = seed.getY();
+            Location center = v.upperY() == null ? outlet(w, x, bottom, z)
+                : new Location(w, v.x() + 0.5, Math.min(v.upperY(), w.getMaxHeight() - 1), v.z() + 0.5);
+            if (center.getBlockY() <= bottom || center.getBlockY() >= w.getMaxHeight()) return null;
+            return new Target(center, new DataStore.Volcano(v.x(), v.z(), x, bottom, z, center.getBlockY()));
+        }
+
+        /** The lowest loaded spillway around a natural crater lake. */
+        private static Location outlet(World world, int cx, int lake, int cz) {
+            Location best = new Location(world, cx + 0.5, lake + 1, cz + 0.5);
+            int lowestRim = Integer.MAX_VALUE;
+            for (int i = 0; i < 16; i++) {
+                double angle = i * Math.PI / 8;
+                int rim = lake, rx = cx, rz = cz;
+                for (int r = 2; ; r += 2) {
+                    int x = cx + (int)Math.round(r * Math.cos(angle));
+                    int z = cz + (int)Math.round(r * Math.sin(angle));
+                    if (!world.isChunkLoaded(x >> 4, z >> 4)) break;
+                    int ground = world.getHighestBlockYAt(x, z);
+                    if (ground >= rim) { rim = ground; rx = x; rz = z; }
+                    if (ground <= rim - 3) {
+                        if (rim < lowestRim) {
+                            lowestRim = rim;
+                            best = new Location(world, rx + 0.5, rim + 1, rz + 0.5);
+                        }
+                        break;
                     }
                 }
-            if (n > 0) return new Location(w, sx / n + 0.5, top + 1, sz / n + 0.5);
-            int y = w.isChunkLoaded(v.x() >> 4, v.z() >> 4) ? w.getHighestBlockYAt(v.x(), v.z()) + 1 : 160;
-            return new Location(w, v.x() + 0.5, y, v.z() + 0.5);
+            }
+            return best;
         }
 
         @Override
         public ActiveEvent create(WeatherService service, WorldWeather world, Target target, long durationTicks) {
-            return new VolcanicEruption(this, service, world, target.center(), durationTicks + warningTicks);
+            return new VolcanicEruption(this, service, world, target, durationTicks + warningTicks);
         }
     }
 
-    /** A bomb in flight; exploded once it lands or vanishes. */
-    private static final class Bomb {
-        final FallingBlock entity;
-        Location last;
-        final long born;
-
-        Bomb(FallingBlock entity, long born) {
-            this.entity = entity;
-            this.last = entity.getLocation();
-            this.born = born;
-        }
-    }
-
+    private record Bomb(Location at, Vector velocity, BlockDisplay display) {}
+    private final List<Bomb> bombs = new ArrayList<>();
     private final Type type;
-    private final Map<UUID, Bomb> bombs = new HashMap<>();
+    private final long lavaId = UUID.randomUUID().getLeastSignificantBits() | 1L;
+    private final CraterLake lake;
+    private final List<Flow> flows = new ArrayList<>();
+
+    private static final class Flow {
+        int x, y, z, distance;
+        final double heading;
+        Flow(Location at, double heading) {
+            this.x = at.getBlockX();
+            this.y = at.getBlockY();
+            this.z = at.getBlockZ();
+            this.heading = heading;
+        }
+    }
+
     private final List<ItemDisplay> plume = new ArrayList<>();
     private ItemDisplay jet;
     private final Set<UUID> shownTo = new HashSet<>();
     private double bombDebt, lightningDebt;
     private boolean blasted;
 
-    VolcanicEruption(Type type, WeatherService service, WorldWeather weather, Location crater, long durationTicks) {
-        super(type, service, weather, crater, type.ashRadius, durationTicks);
+    VolcanicEruption(Type type, WeatherService service, WorldWeather weather, EventType.Target target, long durationTicks) {
+        super(type, service, weather, target.center(), type.ashRadius, durationTicks);
+        var vent = target.volcano();
         this.type = type;
+        Block seed = world.getBlockAt(vent.lowerX(), vent.lowerY(), vent.lowerZ());
+        lake = new CraterLake(seed, service.fluids(), lavaId, center.getBlockY(), () -> blasted,
+            count -> fx().plugin().getLogger().info("Volcano lake at Y " + seed.getY() + ": " + count + " connected lava blocks"));
+    }
+
+    @Override
+    public void start() {
+        super.start();
+        lake.runTaskTimer(fx().plugin(), 1, 1);
     }
 
     private boolean erupting() {
@@ -192,6 +235,7 @@ public final class VolcanicEruption extends ActiveEvent {
         List<Player> near = audience();
         if (erupting() && !blasted) {
             blasted = true;
+            service.fluids().eruption(lavaId, true);
             for (Player p : near) {
                 sound(type.blast, p, center);
                 p.spawnParticle(Particle.EXPLOSION_EMITTER, cx, cy + 2, cz, 3, 3, 2, 3, 0, null, true);
@@ -199,10 +243,10 @@ public final class VolcanicEruption extends ActiveEvent {
         }
         for (Player p : near) {
             double d = p.getLocation().distance(center);
-            if (type.shake && d < type.radiusBlocks * 2 && random.nextDouble() < (erupting() ? 0.3 * act + 0.1 : 0.12))
+            if (type.shake && d < type.shakeDistance && random.nextDouble() < (erupting() ? 0.3 * act + 0.1 : 0.12))
                 p.sendHurtAnimation(random.nextFloat() * 360);
             if (!erupting() && age % 80 < ticks) sound(type.rumble, p, center);
-            if (d > 320) continue;
+            if (d > type.ashRadius) continue;
             if (!erupting()) {
                 p.spawnParticle(Particle.CAMPFIRE_SIGNAL_SMOKE, cx, cy + 2, cz, 6, 3, 1, 3, 0.03, null, true);
                 continue;
@@ -216,6 +260,7 @@ public final class VolcanicEruption extends ActiveEvent {
         }
         if (erupting()) {
             models(near, act);
+            if (lake.reachedTop()) advanceFlows();
             bombDebt += type.bombsPerSecond * act * ticks / 20.0;
             while (bombDebt >= 1) {
                 bombDebt--;
@@ -225,10 +270,11 @@ public final class VolcanicEruption extends ActiveEvent {
             if (lightningDebt >= 1 && world.isChunkLoaded(center.getBlockX() >> 4, center.getBlockZ() >> 4)) {
                 lightningDebt--;
                 double a = random.nextDouble(Math.PI * 2), r = random.nextDouble(6, 30);
-                world.strikeLightningEffect(center.clone().add(Math.cos(a) * r, random.nextDouble(20, 60), Math.sin(a) * r));
+                Location bolt = center.clone().add(Math.cos(a) * r, random.nextDouble(20, 60), Math.sin(a) * r);
+                if (world.isChunkLoaded(bolt.getBlockX() >> 4, bolt.getBlockZ() >> 4)) world.strikeLightningEffect(bolt);
             }
         }
-        trackBombs();
+        trackBombs(ticks);
     }
 
     /** The plume (stacked billboard clouds) and the lava jet, for players with the pack. */
@@ -270,59 +316,110 @@ public final class VolcanicEruption extends ActiveEvent {
         }
     }
 
-    private void launchBomb(ThreadLocalRandom random) {
-        if (!world.isChunkLoaded(center.getBlockX() >> 4, center.getBlockZ() >> 4)) return;
-        Location at = center.clone().add(random.nextDouble(-1.5, 1.5), 3, random.nextDouble(-1.5, 1.5));
-        FallingBlock bomb = world.spawn(at, FallingBlock.class, fb -> {
-            fb.setBlockData(Material.MAGMA_BLOCK.createBlockData());
-            fb.setDropItem(false);
-            fb.setHurtEntities(false);
-            fb.setPersistent(false);
-        });
-        double a = random.nextDouble(Math.PI * 2), speed = Shapes.pick(random, type.bombSpeed);
-        bomb.setVelocity(new Vector(Math.cos(a) * speed * 0.55, speed, Math.sin(a) * speed * 0.55));
-        bombs.put(bomb.getUniqueId(), new Bomb(bomb, age));
+    private void placeLava(int x, int y, int z) {
+        if (y < world.getMinHeight() || y >= world.getMaxHeight() || !world.isChunkLoaded(x >> 4, z >> 4)) return;
+        service.fluids().place(world.getBlockAt(x, y, z), Material.LAVA, lavaId, type.coolingDelay);
     }
 
-    /** Fire and smoke trails; bombs that vanished without landing (on a slab, in water) burst where last seen. */
-    private void trackBombs() {
-        var viewers = world.getPlayers().stream().filter(p -> p.getLocation().distanceSquared(center) < 300 * 300).toList();
-        for (var it = bombs.values().iterator(); it.hasNext(); ) {
-            Bomb b = it.next();
-            if (!b.entity.isValid() || age - b.born > 400) {
-                it.remove();
-                b.entity.remove();
-                burst(b.last);
+    private void advanceFlows() {
+        if (flows.isEmpty()) {
+            for (int i = 0; i < 8; i++) {
+                double heading = i * Math.PI / 4;
+                flows.add(new Flow(lake.rim(heading), heading));
+            }
+        }
+        for (Flow flow : flows) {
+            if (flow.distance >= type.flowLength) continue;
+            if (!world.isChunkLoaded(flow.x >> 4, flow.z >> 4)) continue;
+            // Finish the vertical drop in this column before choosing the next downhill step.
+            if (flow.distance > 0 && flow.y > world.getMinHeight()
+                    && world.getBlockAt(flow.x, flow.y - 1, flow.z).getType().isAir()) {
+                for (int i = 0; i < 4 && flow.y > world.getMinHeight(); i++) {
+                    if (!world.getBlockAt(flow.x, flow.y - 1, flow.z).getType().isAir()) break;
+                    placeLava(flow.x, --flow.y, flow.z);
+                }
                 continue;
             }
-            b.last = b.entity.getLocation();
-            for (Player p : viewers) {
-                p.spawnParticle(Particle.FLAME, b.last, 4, 0.2, 0.2, 0.2, 0.01, null, true);
-                p.spawnParticle(Particle.LARGE_SMOKE, b.last, 2, 0.15, 0.15, 0.15, 0.01, null, true);
+            int bestY = Integer.MAX_VALUE, bestX = flow.x, bestZ = flow.z;
+            // Prefer the steepest of three outward paths. Straight ahead wins ties.
+            for (int turn : new int[]{0, -1, 1}) {
+                double a = flow.heading + turn * Math.PI / 4;
+                int x = flow.x + (int) Math.round(Math.cos(a)), z = flow.z + (int) Math.round(Math.sin(a));
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                int y = world.getHighestBlockYAt(x, z, org.bukkit.HeightMap.MOTION_BLOCKING) + 1;
+                if (y < bestY) { bestY = y; bestX = x; bestZ = z; }
             }
+            if (bestY > flow.y || (flow.distance == 0 && bestY == flow.y)) continue;
+            int bottom = Math.max(bestY, flow.y - 4);
+            for (int y = bottom; y <= Math.min(flow.y, center.getBlockY() - 1); y++) placeLava(bestX, y, bestZ);
+            flow.x = bestX;
+            flow.z = bestZ;
+            flow.distance++;
+            flow.y = bottom;
         }
     }
 
-    @Override
-    public void onEntityChangeBlock(EntityChangeBlockEvent event) {
-        Bomb b = bombs.remove(event.getEntity().getUniqueId());
-        if (b == null) return;
-        event.setCancelled(true);
-        event.getEntity().remove();
-        burst(event.getBlock().getLocation().add(0.5, 0.5, 0.5));
-        if (type.fire) {
-            var block = event.getBlock();
-            if (block.getType().isAir() && block.getRelative(0, -1, 0).getType().isSolid()) block.setType(Material.FIRE);
+    private void launchBomb(ThreadLocalRandom random) {
+        if (!world.isChunkLoaded(center.getBlockX() >> 4, center.getBlockZ() >> 4)) return;
+        Location at = center.clone().add(0, 4, 0);
+        double a = random.nextDouble(Math.PI * 2), speed = Math.clamp(Shapes.pick(random, type.bombSpeed), 0.1, 4);
+        BlockDisplay display = fx().displays().block(at, Material.MAGMA_BLOCK.createBlockData());
+        display.setVisibleByDefault(true);
+        display.setViewRange(12);
+        display.setTeleportDuration(EventManager.TICK);
+        Displays.transform(display, new Vector3f(-type.bombSize / 2), (float)a, 0, new Vector3f(type.bombSize), 0);
+        bombs.add(new Bomb(at, new Vector(Math.cos(a) * speed * 1.4, speed + 0.6, Math.sin(a) * speed * 1.4), display));
+    }
+
+    private void trackBombs(int ticks) {
+        for (var it = bombs.iterator(); it.hasNext();) {
+            Bomb b = it.next();
+            boolean finished = false;
+            for (int i = 0; i < ticks && !finished; i++) {
+                b.velocity.setY(b.velocity.getY() - 0.055);
+                // Sub-block steps catch a cliff or a thin ridge even at launch speed.
+                int steps = Math.max(1, (int)Math.ceil(b.velocity.length() * 2));
+                Vector step = b.velocity.clone().multiply(1.0 / steps);
+                for (int j = 0; j < steps; j++) {
+                    b.at.add(step);
+                    if (!world.isChunkLoaded(b.at.getBlockX() >> 4, b.at.getBlockZ() >> 4) || b.at.getY() < world.getMinHeight()) {
+                        finished = true;
+                        break;
+                    }
+                    if (b.at.getY() < world.getMaxHeight() && (b.at.getBlock().isLiquid() || !b.at.getBlock().isPassable())) {
+                        burst(b.at);
+                        finished = true;
+                        break;
+                    }
+                }
+            }
+            if (finished) {
+                fx().displays().remove(b.display);
+                it.remove();
+            } else {
+                b.display.teleport(b.at);
+                world.spawnParticle(Particle.FLAME, b.at, 10, 0.6, 0.6, 0.6, 0.02, null, true);
+                world.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, b.at, 3, 0.4, 0.4, 0.4, 0.02, null, true);
+            }
         }
     }
 
     private void burst(Location at) {
         if (at == null || !world.isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)) return;
+        if (!impactBlast(at, type.power, type.fire)) return;
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++) {
+                int x = at.getBlockX() + dx, z = at.getBlockZ() + dz;
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                int y = at.getBlockY();
+                while (y > world.getMinHeight() && y > at.getBlockY() - 12 && world.getBlockAt(x, y - 1, z).getType().isAir()) y--;
+                placeLava(x, y, z);
+            }
         world.spawnParticle(Particle.EXPLOSION, at, 2, 0.4, 0.3, 0.4, 0, null, true);
         world.spawnParticle(Particle.LAVA, at, 14, 0.8, 0.4, 0.8, 0, null, true);
         world.spawnParticle(Particle.LARGE_SMOKE, at, 16, 0.8, 0.8, 0.8, 0.04, null, true);
         world.spawnParticle(Particle.FLAME, at, 20, 0.6, 0.4, 0.6, 0.08, null, true);
-        for (Player p : world.getPlayers()) if (p.getLocation().distanceSquared(at) < 160 * 160) sound(type.bomb, p, at);
+        for (Player p : world.getPlayers()) if (p.getLocation().distanceSquared(at) < type.ashRadius * type.ashRadius) sound(type.bomb, p, at);
         if (type.bombDamage > 0)
             for (Entity n : world.getNearbyEntities(at, type.bombDamageRadius, type.bombDamageRadius, type.bombDamageRadius))
                 if (n instanceof LivingEntity le && !(n instanceof Player p && (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR))) {
@@ -339,13 +436,15 @@ public final class VolcanicEruption extends ActiveEvent {
     @Override
     public FogChoice fog(double x, double z) {
         if (!erupting()) return null;
-        return new FogChoice("ash", Shapes.clamp01(0.95 * falloff(x, z) * activity()), "eruption");
+        return eventFog(falloff(x, z) * activity());
     }
 
     @Override
     public void end() {
+        lake.cancel();
+        service.fluids().eruption(lavaId, false);
         super.end();
-        for (Bomb b : bombs.values()) b.entity.remove();
+        for (Bomb b : bombs) fx().displays().remove(b.display);
         bombs.clear();
         if (fx() != null) {
             fx().displays().remove(jet);

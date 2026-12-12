@@ -16,7 +16,7 @@ class ConfigFilesTest {
         "snowpine", "shiverfjord", "sunscar", "dunesea", "emberleaf", "deepeye", "rustreach", "marblehold", "beryl", "verdigris",
         "wreckers", "whisperdeep", "lanternport", "kharadun", "breezespire", "aurum", "pyre", "verdhollow", "coralmere",
         "palehollow", "geodehaven", "mirewood", "mooshroom", "starfall", "floes", "skerry");
-    static final Set<String> EVENTS = Set.of("solar_eclipse", "volcanic_eruption", "tsunami", "heat_wave", "cold_snap",
+    static final Set<String> EVENTS = Set.of("earthquake", "solar_eclipse", "volcanic_eruption", "global_volcanic_eruption", "tsunami", "heat_wave", "cold_snap",
         "sandstorm", "aurora", "meteor_shower");
 
     static YamlConfiguration load(String name) {
@@ -53,8 +53,12 @@ class ConfigFilesTest {
         for (String k : List.of("heat_wave", "cold_snap", "aurora"))
             for (String b : e.getStringList("events." + k + ".belts")) assertNotNull(Belt.fromKey(b), k + " belt " + b);
         var profiles = load("config.yml").getConfigurationSection("fog.profiles").getKeys(false);
-        for (String k : List.of("heat_wave", "cold_snap"))
+        Set<Double> densities = new HashSet<>();
+        for (String k : keys) {
             assertTrue(profiles.contains(e.getString("events." + k + ".fog.profile")), k + " fog profile");
+            double density = e.getDouble("events." + k + ".fog.density");
+            assertTrue(density > 0 && density <= 1 && densities.add(density), k + " distinct peak fog level");
+        }
         assertFalse(e.getMapList("events.volcanic_eruption.volcanoes").isEmpty(), "Pyre is built in");
         // Every pack sound named in the files exists in the pack and has a vanilla fallback.
         for (String key : keys) {

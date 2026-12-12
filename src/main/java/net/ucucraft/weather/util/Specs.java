@@ -61,6 +61,12 @@ public final class Specs {
 
     /** A particle with the data it needs, resolved from its data type. */
     public record ParticleSpec(Particle particle, Object data) {
+        public void shared(org.bukkit.World world, double range, double x, double y, double z, int count,
+                           double dx, double dy, double dz, double speed) {
+            particle.builder().location(world, x, y, z).receivers((int)Math.clamp(range, 16, 512), true)
+                .count(count).offset(dx, dy, dz).speed(speed).data(data).force(true).spawn();
+        }
+
         public void spawn(Player player, double x, double y, double z, int count, double dx, double dy, double dz,
                           double extra) {
             player.spawnParticle(particle, x, y, z, count, dx, dy, dz, extra, data, true);

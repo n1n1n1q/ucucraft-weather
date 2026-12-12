@@ -108,6 +108,21 @@ public final class ClimateSource {
         return false;
     }
 
+    /** Approximate distance to the nearest mapped coastline, or null without map coverage. */
+    public Double coastDistance(World world, int x, int z, int maxDistance) {
+        if (map == null) return null;
+        Local centre = map.column(world, x, z);
+        if (centre == null) return null;
+        for (int r = 16; r <= maxDistance; r += 16) {
+            for (int i = 0; i < 16; i++) {
+                double a = i * Math.PI / 8;
+                Local sample = map.column(world, x + (int)Math.round(Math.cos(a) * r), z + (int)Math.round(Math.sin(a) * r));
+                if (sample != null && sample.openSea() != centre.openSea()) return (double)r;
+            }
+        }
+        return (double)maxDistance;
+    }
+
     /** Unit vector from a column toward the nearest open sea within distance, or null. */
     public Vec seaward(World world, int x, int z, int distance) {
         if (map == null) return null;

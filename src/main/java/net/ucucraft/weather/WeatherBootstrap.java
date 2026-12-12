@@ -36,13 +36,16 @@ public final class WeatherBootstrap implements PluginBootstrap {
         var log = context.getLogger();
         Path data = context.getDataDirectory(), pack = data.resolve("datapack");
         try {
-            YamlConfiguration config = config(data);
+            YamlConfiguration config = config(data, "config.yml");
             if (!config.getBoolean("fog.enabled", true) && !config.getBoolean("sky.enabled", true)) {
                 log.info("Fog and sky looks are off (fog.enabled and sky.enabled are false); no data pack.");
                 return;
             }
             var looks = FxConfig.looks(config.getConfigurationSection("fog"), log::warn);
-            var timeline = new FxTimeline(looks, FxConfig.levels(config.getConfigurationSection("fog")));
+            var events = config(data, "events.yml");
+            boolean fog = config.getBoolean("fog.enabled", true);
+            var timeline = new FxTimeline(looks, FxConfig.levels(config.getConfigurationSection("fog")),
+                fog ? skyMist(events, "solar_eclipse") : null, fog ? skyMist(events, "aurora") : null);
             write(pack, timeline);
             loaded = timeline.layout();
             context.getLifecycleManager().registerEventHandler(LifecycleEvents.DATAPACK_DISCOVERY, event -> {
@@ -60,18 +63,26 @@ public final class WeatherBootstrap implements PluginBootstrap {
         }
     }
 
-    /** config.yml from the data folder, with the bundled file for missing keys (or alone on first start). */
-    private static YamlConfiguration config(Path data) throws IOException {
+    private static FxTimeline.SkyMist skyMist(YamlConfiguration events, String event) {
+        String path = "events." + event + ".fog.";
+        // Give the upper arc room above the horizon without changing haze in ordinary weather.
+        double minEnd = event.equals("aurora")
+            ? 2.8 * Math.clamp(events.getDouble("events.aurora.curtains.distance", 160), 30, 320) : 0;
+        return new FxTimeline.SkyMist(events.getString(path + "profile"), Math.clamp(events.getDouble(path + "density"), 0, 1), minEnd);
+    }
+
+    /** Config from the data folder, with the bundled file for missing keys (or alone on first start). */
+    private static YamlConfiguration config(Path data, String name) throws IOException {
         var config = new YamlConfiguration();
-        try (InputStream in = WeatherBootstrap.class.getResourceAsStream("/config.yml")) {
+        try (InputStream in = WeatherBootstrap.class.getResourceAsStream("/" + name)) {
             if (in != null) config.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
         }
-        Path file = data.resolve("config.yml");
+        Path file = data.resolve(name);
         if (Files.isRegularFile(file)) {
             try {
                 config.load(file.toFile());
             } catch (org.bukkit.configuration.InvalidConfigurationException e) {
-                throw new IOException("config.yml: " + e.getMessage(), e);
+                throw new IOException(name + ": " + e.getMessage(), e);
             }
         }
         return config;

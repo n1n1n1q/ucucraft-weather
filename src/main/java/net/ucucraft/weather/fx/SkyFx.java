@@ -60,9 +60,7 @@ public final class SkyFx {
             return;
         }
         long full = p.getWorld().getFullTime();
-        boolean eclipse = slot >= layout.eclipseSlot(1) && slot <= layout.eclipseSlot(FxTimeline.ECLIPSE_LEVELS);
-        int shift = eclipse ? FxTimeline.daysToNewMoon(full) : 0;
-        long offset = FxTimeline.clientTime(full, slot, shift) - full;
+        long offset = FxTimeline.clientTime(full, slot) - full;
         if (current == null || current != slot || !p.isPlayerTimeRelative() || p.getPlayerTimeOffset() != offset) {
             p.setPlayerTime(offset, true);
             slots.put(p.getUniqueId(), slot);

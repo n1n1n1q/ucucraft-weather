@@ -8,7 +8,7 @@ import net.ucucraft.weather.model.Temperature;
 
 /** Everything known about the weather at one spot, at one moment. */
 public record Snapshot(ClimateSource.Local local, Atmosphere.Sample weather, Temperature.Breakdown temperature,
-                       Set<Conditions> conditions, Calendar.Date date, boolean exposed, double heatSource) {
+                       Set<Conditions> conditions, Calendar.Date date, boolean exposed, double heatSource, boolean aurora) {
     /** Temperature felt, including nearby fire. */
     public double felt() {
         return temperature.total() + heatSource;

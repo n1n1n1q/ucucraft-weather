@@ -57,14 +57,16 @@ public final class EventManager implements Listener {
             EventType type = switch (key) {
                 case "solar_eclipse" -> new SolarEclipse.Type(key, c, log);
                 case "volcanic_eruption" -> new VolcanicEruption.Type(key, c, log);
+                case "global_volcanic_eruption" -> new GlobalVolcanicEruption.Type(key, c, log);
+                case "earthquake" -> new Earthquake.Type(key, c, log);
                 case "tsunami" -> new Tsunami.Type(key, c, log);
                 case "heat_wave", "cold_snap" -> new TemperatureAnomaly.Type(key, c, log);
                 case "sandstorm" -> new Sandstorm.Type(key, c, log);
                 case "aurora" -> new Aurora.Type(key, c, log);
                 case "meteor_shower" -> new MeteorShower.Type(key, c, log);
                 default -> {
-                    log.warning("events." + key + ": unknown event (known: solar_eclipse, volcanic_eruption, tsunami, "
-                        + "heat_wave, cold_snap, sandstorm, aurora, meteor_shower)");
+                    log.warning("events." + key + ": unknown event (known: solar_eclipse, volcanic_eruption, global_volcanic_eruption, tsunami, "
+                        + "heat_wave, cold_snap, sandstorm, aurora, meteor_shower, earthquake)");
                     yield null;
                 }
             };
@@ -107,8 +109,26 @@ public final class EventManager implements Listener {
         long now = System.currentTimeMillis();
         if (schedulerEnabled && now >= nextCheck) {
             nextCheck = now + checkInterval;
-            for (WorldWeather w : service.worlds()) maybeStart(w, now);
+            for (WorldWeather w : service.worlds()) {
+                maybeAurora(w, now);
+                maybeStart(w, now);
+            }
         }
+    }
+
+    /** One roll when the first eligible viewer is present. A quiet sky doesn't delay other events. */
+    private void maybeAurora(WorldWeather w, long now) {
+        if (!(type("aurora") instanceof Aurora.Type aurora) || !aurora.enabled || !Aurora.Type.night(w)
+                || active(w.world).size() >= maxConcurrent || running(w.world, aurora.key)) return;
+        String name = w.world.getName();
+        long night = Math.floorDiv(w.world.getFullTime(), 24000L);
+        if (service.data().auroraNight(name) == night || w.world.getTime() >= 22200
+                || (aurora.cooldown > 0 && now < service.data().cooldownUntil(name, aurora.key))) return;
+        var random = ThreadLocalRandom.current();
+        var target = aurora.pickTarget(service, w, random);
+        if (target == null) return;
+        service.data().auroraNight(name, night);
+        if (random.nextDouble() < aurora.nightlyChance) start(aurora, w, target, false);
     }
 
     private void maybeStart(WorldWeather w, long now) {
@@ -120,6 +140,7 @@ public final class EventManager implements Listener {
         var candidates = new ArrayList<EventType>();
         var weights = new ArrayList<Double>();
         for (EventType t : types.values()) {
+            if (t instanceof Aurora.Type) continue;
             if (!t.enabled || running(w.world, t.key) || now < service.data().cooldownUntil(w.world.getName(), t.key)) continue;
             double weight = t.weight * season.event(t.key);
             if (weight > 0) {
@@ -153,6 +174,7 @@ public final class EventManager implements Listener {
         ActiveEvent e = type.create(service, w, target, Math.max(TICK, millis / 50));
         if (e == null) return null;
         e.start();
+        if (e instanceof Aurora) service.data().auroraNight(w.world.getName(), Math.floorDiv(w.world.getFullTime(), 24000L));
         active.computeIfAbsent(w.world, k -> new ArrayList<>()).add(e);
         log.info("Event " + type.key + " started in " + w.world.getName() + (target.center() == null ? "" : " at "
             + target.center().getBlockX() + " " + target.center().getBlockZ()) + (forced ? " (forced)" : ""));
@@ -167,7 +189,7 @@ public final class EventManager implements Listener {
         }
         long now = System.currentTimeMillis();
         service.data().cooldownUntil(e.world.getName(), e.key(), now + e.type.cooldown);
-        service.data().lastEventEnd(e.world.getName(), now);
+        if (!(e instanceof Aurora)) service.data().lastEventEnd(e.world.getName(), now);
         Bukkit.getPluginManager().callEvent(new WeatherEventEndEvent(e.world, e.key(), e.center));
     }
 
@@ -198,10 +220,15 @@ public final class EventManager implements Listener {
         return sum;
     }
 
-    public FogChoice fog(World world, double x, double z) {
+    public boolean auroraAt(Location at) {
+        for (ActiveEvent e : active(at.getWorld())) if (e instanceof Aurora && e.covers(at)) return true;
+        return false;
+    }
+
+    public FogChoice fog(Location at) {
         FogChoice best = null;
-        for (ActiveEvent e : active(world)) {
-            FogChoice f = e.covers(x, z) ? e.fog(x, z) : null;
+        for (ActiveEvent e : active(at.getWorld())) {
+            FogChoice f = e.covers(at) ? e.fog(at.getX(), at.getZ()) : null;
             if (f != null && (best == null || f.density() > best.density())) best = f;
         }
         return best;
@@ -230,7 +257,7 @@ public final class EventManager implements Listener {
 
     public List<String> at(Location loc) {
         var out = new ArrayList<String>();
-        for (ActiveEvent e : active(loc.getWorld())) if (e.covers(loc.getX(), loc.getZ())) out.add(e.key());
+        for (ActiveEvent e : active(loc.getWorld())) if (e.covers(loc)) out.add(e.key());
         return out;
     }
 
