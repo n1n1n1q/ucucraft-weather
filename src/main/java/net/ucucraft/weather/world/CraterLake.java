@@ -146,7 +146,7 @@ public final class CraterLake extends BukkitRunnable {
             cancel();
             return;
         }
-        if (phase != Phase.SCAN) pause = 3;
+        if (phase != Phase.SCAN) pause = 1;
         y++;
         phase = Phase.RISE;
         seen.clear();

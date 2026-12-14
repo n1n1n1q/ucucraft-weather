@@ -10,11 +10,13 @@ repositories {
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://repo.extendedclip.com/releases/")
+    maven("https://repo.mikeprimm.com/")
 }
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.4.build.61-alpha")
     compileOnly("me.clip:placeholderapi:2.11.6")
+    compileOnly("us.dynmap:dynmap-api:3.4-beta-3@jar")
     if (file("../ucucraft-natural-resources").isDirectory) {
         compileOnly("net.ucucraft:ucucraft-natural-resources:0.1.0")
     } else {

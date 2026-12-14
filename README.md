@@ -4,6 +4,39 @@ Paper plugin (Paper 26.4 build 61, Java 25) for regional seasons and weather on 
 
 The test protocol is [docs/TEST_PROTOCOL.md](docs/TEST_PROTOCOL.md).
 
+## Regional weather and Dynmap
+
+Use `/uw` to see today's regional outlook alongside the current weather. At dawn the calendar picks a new outlook from the world seed, day and region. Open water and unmapped terrain use 768-block sectors. The outlook survives a restart and follows calendar skips. A rainy day supplies baseline precipitation, a windy day strengthens light winds, and a misty day adds fog. Hot and frosty days shift temperatures by +4 and −5 °C. Fair days leave moving weather systems in control.
+
+Spring rain and winter snow can make exposed ground slippery. Sprinting adds momentum on slippery ground. Walking or sneaking avoids it. Summer heat costs extra exhaustion while sprinting outside. Autumn favours stronger winds. Watch for spring petals, summer fireflies, autumn leaves and winter flurries. Tune `particle-density` from 0 to 3 for ambient weather, wave spray and quake debris.
+
+In cold belts, exposed coastal source water near players freezes at −3 °C and thaws at +2 °C. Only ice created by Weather is tracked in the chunk. Disabling `shore-ice` thaws tracked ice gradually as chunks load. The `daily-weather`, `greenhouses` and `shore-ice` switches default to true.
+
+**Greenhouses** work with a flat glass or stained glass ceiling 2–6 blocks above the crop. Enclose a rectangular interior up to 11 × 11 with solid opaque blocks, glass, panes or closed doors from crop height to the roof. Run `/uw temp` inside at crop height to check the enclosure. Weather pulls the growth temperature 80% toward 22 °C. The separate Natural Resources plant rules still apply.
+
+**Dynmap** is optional. The World events layer shows event circles and remaining time, with a shared map rectangle for global notices. With the updated UCUCraftWorldEvents plugin, Blight uses its affected chunk bounds. Older versions supply a server-wide status. Enable Wind and cyclones or Regional weather in the layer picker. Arrows point downwind, rings show cyclone extent and eye, and weather cells show an outdoor sample at their centre. Unloaded terrain uses the climate raster or fallback belt. The grid is capped at 20 × 20 cells per world. Change `dynmap.grid-spacing` (896 blocks), `dynmap.refresh-seconds` (10) or `dynmap.enabled` in config.yml and run `/uw reload`.
+
+### Scheduling by biome and landmass
+
+Run `/uw info` at the destination for its biome and landmass ID. In events.yml, add named schedules under the event you want to control. For example, replace the example island ID with your own.
+
+```yaml
+events:
+  earthquake:
+    schedules:
+      northern_fault:
+        landmasses: [land_-236_-1492]
+        biomes: [minecraft:stony_shore, minecraft:snowy_beach]
+        seasons: [winter, autumn]
+        interval: 10m
+        chance: 0.1
+        cooldown: 2h
+```
+
+Each rule gets one roll per eligible interval, independent of player count. All supplied filters must match the same player. Omitted lists match everything. Use separate rule names for independent clocks. The next roll and cooldown persist per world, event and rule. `/uw event list` shows their timers. A named schedule replaces that event's weighted or nightly roll. Other events keep their normal rolls. The world concurrency limit, minimum gap, event-specific targeting and one active instance per event type still apply. Global sky events retain their normal reach. Volcanoes need a matching player near a usable vent. Manual starts bypass schedule filters.
+
+Landmasses come from connected dry terrain sampled every 32 blocks on the default Natural Resources map. Narrow channels and small islands may merge or disappear. IDs use the first dry sample and can change with map bounds or terrain data. A nearby shoreline shares the island ID. Other areas report `sea` or `unmapped`. Without Natural Resources, use biome filters.
+
 ## How it works
 
 **Regions and belts.** When [UCUCraft Natural Resources](../ucucraft-natural-resources/README.md) is installed, the plugin reads each column's region, climate belt and surface height from that plugin's map raster through its `ClimateMap` service. Without it, belts come from vanilla biome temperature, and the region and shore features fall back to biomes.
@@ -25,7 +58,7 @@ belt mean + region offset + seasonal swing × cos(year) + daily swing × cos(day
 − altitude lapse − rain and storm cooling + sun (day, open sky, no cloud) + events
 ```
 
-A roof pulls the result toward a shelter temperature, so greenhouses work. Deep underground it settles near the annual mean. Players also feel nearby fire, lava and campfires when it is cold.
+A roof pulls the result toward the shelter temperature. Enclosed greenhouses give crops a further bonus. Deep underground it settles near the annual mean. Players also feel nearby fire, lava and campfires when it is cold.
 
 **What players get.** Updates run per player every 10 ticks (0.5 s); particles every 5 ticks.
 
@@ -40,18 +73,18 @@ A roof pulls the result toward a shelter temperature, so greenhouses work. Deep 
 - **Buffs and debuffs** are configured rules on conditions (`clear cloudy rain snow storm blizzard fog windy heat cold day night`). For example, storms slow you, a blizzard freezes, cold slows mining and heat drains hunger.
 - **Plant growth** follows per-plant temperature curves: below `min` or above `max` nothing grows, and between them growth rises to full at the optimum. Bone meal follows the same chance. This multiplies with Natural Resources' regional rules.
 
-**Events** (`events.yml`). A scheduler rolls every minute and picks by weight × season multiplier. It respects cooldowns, a minimum gap between events and a concurrency limit, and only targets places with players. Every event has announcements, start, loop and end sounds, and duration and cooldown settings.
+**Events** (`events.yml`). By default a scheduler rolls every minute and picks by weight × season multiplier. It respects cooldowns, a minimum gap between events and a concurrency limit, and only targets places with players. Every event has announcements, start, loop and end sounds, and duration and cooldown settings.
 
 | Event | What happens |
 |---|---|
 | `solar_eclipse` | Sky darkens for the world. Buffed hostile mobs spawn near players and natural spawns are buffed. Cooler. |
-| `volcanic_eruption` | At a registered volcano: warning tremors, then a lava and smoke column, ash fog and heat. Lava rises through the vent and spills down the slopes. Large magma bombs excavate craters and leave lava that cools to basalt and blackstone. |
-| `tsunami` | On a coast with a player near sea level: receding-water warning, then a a wall of water rushes inland, knocks back entities and floods low ground. The flood drains behind the crest. |
+| `volcanic_eruption` | At a registered volcano: warning tremors, then a lava and smoke column, ash fog and heat. Lava rises through the vent and spills down the slopes in up to 12 streams at three steps per update. Eruption lava deals 1.75× normal contact damage. Large magma bombs excavate craters and leave lava that cools to basalt and blackstone. |
+| `tsunami` | On a coast with a player near sea level: receding-water warning, then a wall of water rushes inland, knocks back entities and floods low ground. The crest sweeps intervening blocks, breaks against high ground and leaves a receding current. Higher water drains first. |
 | `heat_wave` / `cold_snap` | Regional temperature anomaly with a ramp, affecting growth and effects. |
 | `sandstorm` | Desert regions: dense sand fog, strong wind, slowness. |
 | `aurora` | Night, cold belts: violet and green curtains in the northern sky. |
 | `meteor_shower` | Night: high, shared streaks and occasional impacts with thunder, craters and loot. |
-| `earthquake` | Tremors travel outward from the epicentre, throwing up debris and jolting players standing on the ground. |
+| `earthquake` | A three-second warning precedes an outward main shock and weaker aftershocks. Grounded players take up to 4 damage once. Crouch to reduce damage and knockback by 60%. |
 
 Each event has a fog profile and peak density in `events.yml`. Eruption ash peaks at 95%, sand at 90%, tsunami mist at 60%, earthquake dust at 42%, eclipse mist at 36%, heat haze at 35%, cold haze at 30%, meteor mist at 16% and aurora haze at 10%. A regional event fades with distance. Eclipse and aurora include their mist distances in the generated sky timelines, so restart after changing those two sky profiles.
 

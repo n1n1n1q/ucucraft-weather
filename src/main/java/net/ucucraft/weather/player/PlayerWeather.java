@@ -20,6 +20,7 @@ import net.ucucraft.weather.world.Snapshot;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Particle;
 import org.bukkit.NamespacedKey;
 import org.bukkit.WeatherType;
 import org.bukkit.World;
@@ -227,6 +228,18 @@ public final class PlayerWeather implements Listener {
                 p.setFreezeTicks(Math.min(p.getMaxFreezeTicks() + 40, p.getFreezeTicks() + rule.freezeTicks()));
             if (rule.exhaustion() > 0) p.setExhaustion(p.getExhaustion() + rule.exhaustion());
         }
+        if (snap.exposed() && p.isOnGround() && p.isSprinting() && !p.isSneaking() && !p.isFlying()
+                && !p.isInsideVehicle() && !p.isInWater() && snap.conditions().contains(Conditions.SLIPPERY)) {
+            var v = p.getVelocity();
+            double speed = Math.hypot(v.getX(), v.getZ());
+            if (speed > 0.08 && speed < 0.38) {
+                double factor = Math.min(1.18, 0.38 / speed);
+                p.setVelocity(v.setX(v.getX() * factor).setZ(v.getZ() * factor));
+            }
+        }
+        if (snap.exposed() && p.isSprinting() && snap.date().season().key().equals("summer")
+                && snap.conditions().contains(Conditions.HEAT))
+            p.setExhaustion(p.getExhaustion() + 0.004f * st.performance.playerInterval());
         speed(p, s, snap, st.effects.windSpeed());
     }
 
@@ -308,6 +321,7 @@ public final class PlayerWeather implements Listener {
 
     public void particles() {
         Settings st = service.settings();
+        if (st.particleDensity <= 0) return;
         var random = ThreadLocalRandom.current();
         Set<Location> cells = new HashSet<>();
         for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
@@ -322,7 +336,7 @@ public final class PlayerWeather implements Listener {
                 // Real fog is drawn by the client (SkyFx); profiles may add accent particles (ash, sand).
                 Settings.FogProfile profile = st.fog.profiles().get(s.fog.profile());
                 if (profile != null && profile.particle() != null) {
-                    int count = (int) Math.round(profile.count() * s.fog.density());
+                    int count = (int) Math.round(profile.count() * s.fog.density() * st.particleDensity);
                     Vec ahead = new Vec(-Math.sin(Math.toRadians(l.getYaw())), Math.cos(Math.toRadians(l.getYaw()))).times(profile.spread() * 0.4);
                     if (count > 0 && s.fogOverride != null) profile.particle().spawn(p, x + ahead.x(), y + 1, z + ahead.z(), count,
                         profile.spread(), profile.height(), profile.spread(), 0);
@@ -332,7 +346,7 @@ public final class PlayerWeather implements Listener {
             }
             Snapshot snap = s.snapshot;
             if (s.snowing && snap.exposed()) {
-                int count = (int) Math.round(st.rain.snowCount() * Shapes.clamp01(snap.weather().precipitation() * 1.3));
+                int count = (int) Math.round(st.rain.snowCount() * st.particleDensity * Shapes.clamp01(snap.weather().precipitation() * 1.3));
                 double range = st.performance.viewDistance();
                 for (Player viewer : l.getWorld().getPlayers()) {
                     State other = states.get(viewer.getUniqueId());
@@ -342,15 +356,31 @@ public final class PlayerWeather implements Listener {
                 }
             }
             double strength = snap.weather().windStrength();
+            if (snap.exposed() && !snap.aurora()) {
+                boolean rain = snap.conditions().contains(Conditions.RAIN);
+                Particle accent = rain ? Particle.SPLASH : switch (snap.date().season().key()) {
+                    case "spring" -> Particle.CHERRY_LEAVES;
+                    case "summer" -> Particle.FIREFLY;
+                    case "autumn" -> Particle.PALE_OAK_LEAVES;
+                    case "winter" -> snap.felt() < 2 ? Particle.SNOWFLAKE : null;
+                    default -> null;
+                };
+                boolean foliage = accent == Particle.CHERRY_LEAVES || accent == Particle.PALE_OAK_LEAVES;
+                int count = (int)Math.round(st.particleDensity * (rain ? 14 * snap.weather().precipitation() : 1 + 3 * strength));
+                if (accent != null && count > 0 && (!foliage || inLeafBiome(l.getBlock(), st.windFx.leafBiomes()))
+                        && (accent != Particle.FIREFLY || snap.conditions().contains(Conditions.NIGHT)))
+                    accent.builder().location(l.getWorld(), x, y + (rain ? 0.1 : 2), z).receivers(40, true)
+                        .count(count).offset(5, rain ? 0.1 : 1.5, 5).speed(0.015).spawn();
+            }
             if (st.windFx.particles() && snap.exposed() && strength >= st.windFx.particleMin()) {
                 Vec dir = snap.weather().wind().times(1 / strength);
                 double speed = st.windFx.speed() * Math.min(1.6, strength);
-                for (int i = 0; i < st.windFx.count(); i++) {
+                for (int i = 0; i < Math.round(st.windFx.count() * st.particleDensity * Math.min(1.6, strength + 0.35)); i++) {
                     double px = x + random.nextDouble(-22, 22) - dir.x() * 6, pz = z + random.nextDouble(-22, 22) - dir.z() * 6;
                     st.windFx.particle().shared(l.getWorld(), st.performance.viewDistance(), px, y + random.nextDouble(0.2, 3.5), pz, 0, dir.x(), random.nextDouble(-0.05, 0.05), dir.z(), speed);
                 }
                 if (st.windFx.leaves() && inLeafBiome(p.getLocation().getBlock(), st.windFx.leafBiomes()))
-                    st.windFx.leaf().shared(l.getWorld(), st.performance.viewDistance(), x, y + 4, z, st.windFx.leafCount(), 14, 3, 14, 0);
+                    st.windFx.leaf().shared(l.getWorld(), st.performance.viewDistance(), x, y + 4, z, (int)Math.ceil(st.windFx.leafCount() * st.particleDensity), 14, 3, 14, 0);
             }
         }
     }

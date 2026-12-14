@@ -31,7 +31,10 @@ final class WeatherDialog {
         if (guide) {
             row(body, "Weather systems", names(settings.systemTypes.stream().map(t -> t.key()).toList()));
             row(body, "Events", names(service.events().types().stream().filter(t -> t.enabled).map(t -> t.key).toList()));
+            if (settings.greenhouses) row(body, "Greenhouse", "Close all walls under a flat glass roof to buffer crop temperatures.");
             if (settings.effects.enabled()) {
+                row(body, "Slippery ground", "Sprinting carries you farther outdoors. Sneak to keep your footing.");
+                row(body, "Earthquakes", "Crouch to brace for the main shock and aftershocks.");
                 for (var rule : settings.effects.rules()) {
                     String when = names(rule.when().stream().map(Conditions::key).toList());
                     if (rule.exposed() != null) when += rule.exposed() ? " outdoors" : " under cover";
@@ -45,6 +48,7 @@ final class WeatherDialog {
             var fog = plugin.players().lastFog(p);
             row(body, day.season().displayName() + " · Day " + (day.dayOfSeason() + 1),
                 snap.local().region() == null ? snap.local().belt().displayName() : label(snap.local().region()));
+            row(body, "Regional outlook", label(snap.outlook().name().toLowerCase(Locale.ROOT)));
             row(body, names(snap.conditions().stream().map(Conditions::key).toList()),
                 String.format(Locale.ROOT, "Feels like %.1f °C · %s", snap.felt(), snap.exposed() ? "Open sky" : "Sheltered"));
             var wind = snap.weather().wind();

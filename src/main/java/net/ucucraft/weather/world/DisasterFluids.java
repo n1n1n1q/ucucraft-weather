@@ -28,6 +28,32 @@ import org.bukkit.persistence.PersistentDataType;
  */
 public final class DisasterFluids implements Listener {
     private static final String PREFIX = "fluid_";
+    private double lavaMultiplier = 1.75;
+
+    public void lavaMultiplier(double multiplier) {
+        lavaMultiplier = Math.clamp(multiplier, 1, 5);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onLava(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (event.getCause() != org.bukkit.event.entity.EntityDamageEvent.DamageCause.LAVA || lavaMultiplier == 1) return;
+        var entity = event.getEntity();
+        var box = entity.getBoundingBox();
+        World world = entity.getWorld();
+        for (int x = (int)Math.floor(box.getMinX()); x < box.getMaxX(); x++)
+            for (int z = (int)Math.floor(box.getMinZ()); z < box.getMaxZ(); z++) {
+                if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                for (int y = Math.max(world.getMinHeight(), (int)Math.floor(box.getMinY()));
+                        y < Math.min(world.getMaxHeight(), box.getMaxY()); y++) {
+                    Block block = world.getBlockAt(x, y, z);
+                    if (block.getType() == Material.LAVA && managed(block)) {
+                        event.setDamage(event.getDamage() * lavaMultiplier);
+                        return;
+                    }
+                }
+            }
+    }
+
     private final Set<Long> erupting = new HashSet<>();
     private record Wake(Cell cell, long time) {}
     private final PriorityQueue<Wake> queue = new PriorityQueue<>(Comparator.comparingLong(Wake::time));

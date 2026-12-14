@@ -21,6 +21,16 @@ scheduler:
   min-gap: 15m
   max-concurrent: 2
 
+# Optional under an event. Named schedules replace its weighted roll. Use /uw info for land IDs.
+# Each rule has its own saved clock and cooldown. Omitted lists match all.
+#    schedules:
+#      northern_fault:
+#        biomes: [minecraft:snowy_beach, minecraft:stony_shore]
+#        landmasses: [land_100_200]
+#        seasons: [autumn, winter]
+#        interval: 10m
+#        chance: 0.1
+#        cooldown: 2h
 events:
   solar_eclipse:
     fog: {profile: storm, density: 0.36}
@@ -70,7 +80,7 @@ events:
     temperature: 5
     shake: true
     plume-lightning-per-minute: 6
-    lava: {flow-length: 90, cool-after: 60s}
+    lava: {flow-length: 90, cool-after: 60s, steps-per-update: 3, streams: 12, damage-multiplier: 1.75}
     bombs:
       size: 2.6
       explosion-power: 3
@@ -89,23 +99,6 @@ events:
       lava: {key: "ucucraft_weather:eruption.lava", fallback: minecraft:block.lava.ambient, volume: 1.0, pitch: 1.0, range: 200}
       bomb: {key: "ucucraft_weather:eruption.bomb", fallback: minecraft:entity.generic.explode, volume: 1.0, pitch: 1.0, range: 420}
       end: {key: "ucucraft_weather:eruption.end", fallback: minecraft:block.fire.extinguish, volume: 1.0, pitch: 1.0, range: 400}
-
-  global_volcanic_eruption:
-    fog: {profile: haze, density: 0.2}
-    enabled: true
-    # Very low weight plus a long cooldown makes this a rare world-wide event.
-    weight: 0.002
-    duration: [90s, 2m]
-    cooldown: 24h
-    warning: 10s
-    rocks:
-      interval: [12s, 20s]
-      explosion-power: 1.0
-    announce:
-      message: "<dark_red>A distant eruption sends burning rocks across the world. Watch the skies!"
-    sounds:
-      start: {key: "minecraft:entity.blaze.ambient", volume: 0.9, pitch: 0.6}
-      end: {key: "minecraft:block.fire.extinguish", volume: 0.7, pitch: 0.8}
 
   tsunami:
     fog: {profile: sea_mist, density: 0.6}
@@ -233,6 +226,10 @@ events:
     duration: [25s, 50s]
     cooldown: 3h
     radius: 240
+    warning: 3s
+    wave-speed: 48
+    aftershock-interval: 5s
+    damage: 4
     impulse: 0.32
     announce: {message: "<gold>The ground begins to tremble.", title: "<gold>Earthquake", subtitle: "<gray>Aftershocks are spreading"}
     sounds:

@@ -54,6 +54,7 @@ public final class WeatherService {
         events.stopAll();
         events.configure(settings.events);
         for (WorldWeather w : worlds.values()) {
+            w.landmasses = climate.landmasses(w.world, settings.bounds(w.world.getName()));
             w.atmosphere.configure(settings.climate, settings.systemTypes, settings.wind, settings.bounds(w.world.getName()),
                 settings.performance.spawnTries());
             w.atmosphere.systems().removeIf(s -> w.atmosphere.type(s.type.key()) == null);
@@ -76,6 +77,7 @@ public final class WeatherService {
                 settings.bounds(name), settings.performance.spawnTries());
             var w = new WorldWeather(world, atmosphere, data.dayOffset(name));
             Calendar.Date date = w.date(settings.calendar);
+            w.landmasses = climate.landmasses(world, settings.bounds(name));
             w.seasonIndex = date.seasonIndex();
             int n = atmosphere.spawn(date.season(), settings.calendar.seasonalSwing(date.yearFraction()), ThreadLocalRandom.current(), true);
             worlds.put(name, w);
@@ -110,6 +112,11 @@ public final class WeatherService {
 
     public Collection<WorldWeather> worlds() {
         return worlds.values();
+    }
+
+    public void unload(World world) {
+        events.stop(world, null);
+        worlds.remove(world.getName());
     }
 
     public WorldWeather of(World world) {
@@ -172,10 +179,25 @@ public final class WeatherService {
 
     /** The weather at a point. {@code felt} adds nearby fire when cold (players only). */
     public Snapshot snapshot(WorldWeather w, Location loc, boolean felt) {
+        return snapshot(w, loc, felt, false);
+    }
+
+    /** Map cells represent open air, even where no terrain chunk is loaded. */
+    public Snapshot surfaceSnapshot(WorldWeather w, Location loc) {
+        return snapshot(w, loc, false, true);
+    }
+
+    private Snapshot snapshot(WorldWeather w, Location loc, boolean felt, boolean surface) {
         World world = w.world;
         int x = loc.getBlockX(), y = loc.getBlockY(), z = loc.getBlockZ();
         ClimateSource.Local local = climate.at(world, x, y, z);
         Atmosphere.Sample sample = w.atmosphere.sample(x, z, w.seconds);
+        Calendar.Date date = w.date(settings.calendar);
+        DailyWeather outlook = settings.dailyWeather
+            ? DailyWeather.forecast(world.getSeed(), date.day(), DailyWeather.region(local.region(), x, z),
+                date.season().key(), settings.climate.region(local.region()).wetness())
+            : DailyWeather.FAIR;
+        sample = outlook.apply(sample, w.atmosphere.windOverride() != null);
         boolean snowyBiome = world.isChunkLoaded(x >> 4, z >> 4)
             && settings.rain.snowyBiomes().contains(world.getBiome(x, y, z).getKey().toString());
         boolean aurora = events.auroraAt(loc);
@@ -190,14 +212,17 @@ public final class WeatherService {
         Vec eventWind = events.wind(world, x, z);
         if (eventWind != null) sample = new Atmosphere.Sample(sample.precipitation(), sample.storm(), sample.fog(),
             sample.cloud(), sample.wind().plus(eventWind));
-        boolean exposed = world.isChunkLoaded(x >> 4, z >> 4) && y >= world.getHighestBlockYAt(x, z);
-        Calendar.Date date = w.date(settings.calendar);
+        boolean exposed = surface || world.isChunkLoaded(x >> 4, z >> 4) && y >= world.getHighestBlockYAt(x, z);
         var in = new Temperature.Input(local.belt(), local.region(), y, local.surfaceY(), exposed, date.timeOfDay(),
             settings.calendar.seasonalSwing(date.yearFraction()), sample, events.temperature(world, x, z));
-        Temperature.Breakdown t = temperature.compute(in);
+        Temperature.Breakdown t = temperature.compute(in, outlook.degrees());
         double heat = felt && t.total() < settings.thresholds.cold() + 10 ? heatSource(loc) : 0;
         Set<Conditions> conditions = Conditions.of(sample, t.total() + heat, date.timeOfDay(), settings.thresholds, snowyBiome);
-        return new Snapshot(local, sample, t, conditions, date, exposed, heat, aurora);
+        if (outlook == DailyWeather.SLIPPERY || (conditions.contains(Conditions.RAIN)
+                && (date.season().key().equals("spring") || t.total() < 3))
+                || (conditions.contains(Conditions.SNOW) && date.season().key().equals("winter")))
+            conditions.add(Conditions.SLIPPERY);
+        return new Snapshot(local, sample, t, conditions, date, exposed, heat, aurora, outlook);
     }
 
     /** Temperature for growth at a block, without player-only terms. */
@@ -213,6 +238,7 @@ public final class WeatherService {
         for (int dx = -r; dx <= r; dx++)
             for (int dy = -1; dy <= 2; dy++)
                 for (int dz = -r; dz <= r; dz++) {
+                    if (!loc.getWorld().isChunkLoaded((centre.getX() + dx) >> 4, (centre.getZ() + dz) >> 4)) continue;
                     Material m = centre.getRelative(dx, dy, dz).getType();
                     if (h.blocks().contains(m)) return h.warmth();
                 }

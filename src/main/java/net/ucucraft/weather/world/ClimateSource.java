@@ -43,6 +43,15 @@ public final class ClimateSource {
         return new ClimateSource(map, fallback);
     }
 
+    public net.ucucraft.weather.model.Landmasses landmasses(World world, Atmosphere.Bounds bounds) {
+        if (map == null) return null;
+        int sea = world.getSeaLevel();
+        return new net.ucucraft.weather.model.Landmasses(bounds, (x, z) -> {
+            Local sample = map.column(world, x, z);
+            return sample != null && !sample.openSea() && sample.surfaceY() >= sea;
+        });
+    }
+
     public boolean hasMap() {
         return map != null;
     }

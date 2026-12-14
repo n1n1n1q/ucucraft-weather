@@ -12,6 +12,11 @@ public final class WorldWeather {
     public long dayOffset;
     /** Simulation seconds (scaled by timescale); drives wind variation. */
     public double seconds;
+    public net.ucucraft.weather.model.Landmasses landmasses;
+
+    public String landmass(int x, int z) {
+        return landmasses == null ? "unmapped" : landmasses.at(x, z);
+    }
     /** Last season index seen, for SeasonChangeEvent; −1 before the first tick. */
     public int seasonIndex = -1;
 

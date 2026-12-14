@@ -16,7 +16,7 @@ class ConfigFilesTest {
         "snowpine", "shiverfjord", "sunscar", "dunesea", "emberleaf", "deepeye", "rustreach", "marblehold", "beryl", "verdigris",
         "wreckers", "whisperdeep", "lanternport", "kharadun", "breezespire", "aurum", "pyre", "verdhollow", "coralmere",
         "palehollow", "geodehaven", "mirewood", "mooshroom", "starfall", "floes", "skerry");
-    static final Set<String> EVENTS = Set.of("earthquake", "solar_eclipse", "volcanic_eruption", "global_volcanic_eruption", "tsunami", "heat_wave", "cold_snap",
+    static final Set<String> EVENTS = Set.of("earthquake", "solar_eclipse", "volcanic_eruption", "tsunami", "heat_wave", "cold_snap",
         "sandstorm", "aurora", "meteor_shower");
 
     static YamlConfiguration load(String name) {

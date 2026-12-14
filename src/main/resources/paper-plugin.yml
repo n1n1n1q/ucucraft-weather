@@ -13,6 +13,14 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    dynmap:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    UCUCraftWorldEvents:
+      load: BEFORE
+      required: false
+      join-classpath: false
     PlaceholderAPI:
       load: BEFORE
       required: false

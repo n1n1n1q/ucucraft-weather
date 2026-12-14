@@ -84,6 +84,8 @@ public final class Settings {
     public final Fog fog;
     public final Effects effects;
     public final Growth growth;
+    public final boolean dailyWeather, greenhouses, shoreIce;
+    public final double particleDensity;
     public final int hudInterval;
     public final Climate climate;
     public final Calendar calendar;
@@ -92,6 +94,10 @@ public final class Settings {
     public final YamlConfiguration events;
 
     public Settings(FileConfiguration config, YamlConfiguration climateYml, YamlConfiguration eventsYml, Logger log) {
+        dailyWeather = config.getBoolean("daily-weather", true);
+        greenhouses = config.getBoolean("greenhouses", true);
+        shoreIce = config.getBoolean("shore-ice", true);
+        particleDensity = Math.clamp(config.getDouble("particle-density", 1), 0, 3);
         worlds = Set.copyOf(config.getStringList("worlds"));
         var b = new HashMap<String, Atmosphere.Bounds>();
         ConfigurationSection bs = config.getConfigurationSection("bounds");

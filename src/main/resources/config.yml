@@ -176,7 +176,7 @@ resource-pack:
     public-address: ""
 
 # Buffs and debuffs. Rules apply while every listed condition holds:
-#   clear cloudy rain snow storm blizzard fog windy heat cold day night
+#   clear cloudy rain snow storm blizzard fog windy slippery heat cold day night
 # exposed: true = only under open sky, false = only under a roof, omitted = both.
 # Cold and heat use the felt temperature, which counts shelter and nearby fire.
 # Potion effects are refreshed while the rule holds and fade a few seconds after.
@@ -231,3 +231,13 @@ growth:
 # Debug HUD (/uw debug): action bar refresh in ticks.
 debug:
   hud-interval: 10
+
+# Gameplay and cosmetic controls. Existing seasonal temperature and moving systems stay active.
+daily-weather: true
+greenhouses: true
+shore-ice: true
+particle-density: 1.0  # 0..3 for ambient weather, seismic dust and wave spray
+dynmap:
+  enabled: true
+  refresh-seconds: 10
+  grid-spacing: 896

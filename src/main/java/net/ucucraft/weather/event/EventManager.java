@@ -36,7 +36,7 @@ public final class EventManager implements Listener {
     private long checkInterval, minGap;
     private double chance;
     private int maxConcurrent;
-    private long nextCheck;
+    private long nextCheck, nextRegional;
 
     public EventManager(WeatherService service, Logger log) {
         this.service = service;
@@ -44,6 +44,7 @@ public final class EventManager implements Listener {
     }
 
     public void configure(YamlConfiguration events) {
+        service.fluids().lavaMultiplier(events.getDouble("events.volcanic_eruption.lava.damage-multiplier", 1.75));
         schedulerEnabled = events.getBoolean("scheduler.enabled", true);
         checkInterval = Specs.duration(events, "scheduler.check-interval", 60_000);
         chance = events.getDouble("scheduler.chance-per-check", 0.15);
@@ -57,7 +58,7 @@ public final class EventManager implements Listener {
             EventType type = switch (key) {
                 case "solar_eclipse" -> new SolarEclipse.Type(key, c, log);
                 case "volcanic_eruption" -> new VolcanicEruption.Type(key, c, log);
-                case "global_volcanic_eruption" -> new GlobalVolcanicEruption.Type(key, c, log);
+                case "global_volcanic_eruption" -> null; // Retired key in existing installations.
                 case "earthquake" -> new Earthquake.Type(key, c, log);
                 case "tsunami" -> new Tsunami.Type(key, c, log);
                 case "heat_wave", "cold_snap" -> new TemperatureAnomaly.Type(key, c, log);
@@ -65,7 +66,7 @@ public final class EventManager implements Listener {
                 case "aurora" -> new Aurora.Type(key, c, log);
                 case "meteor_shower" -> new MeteorShower.Type(key, c, log);
                 default -> {
-                    log.warning("events." + key + ": unknown event (known: solar_eclipse, volcanic_eruption, global_volcanic_eruption, tsunami, "
+                    log.warning("events." + key + ": unknown event (known: solar_eclipse, volcanic_eruption, tsunami, "
                         + "heat_wave, cold_snap, sandstorm, aurora, meteor_shower, earthquake)");
                     yield null;
                 }
@@ -73,6 +74,7 @@ public final class EventManager implements Listener {
             if (type != null) loaded.put(key, type);
         }
         types = loaded;
+        nextCheck = nextRegional = 0;
     }
 
     public Collection<EventType> types() {
@@ -107,6 +109,10 @@ public final class EventManager implements Listener {
             }
         }
         long now = System.currentTimeMillis();
+        if (schedulerEnabled && now >= nextRegional) {
+            nextRegional = now + 1000;
+            for (WorldWeather w : service.worlds()) regional(w, now);
+        }
         if (schedulerEnabled && now >= nextCheck) {
             nextCheck = now + checkInterval;
             for (WorldWeather w : service.worlds()) {
@@ -116,9 +122,54 @@ public final class EventManager implements Listener {
         }
     }
 
+    private record Roll(EventType type, RegionalSchedule rule) {}
+
+    private void regional(WorldWeather w, long now) {
+        String world = w.world.getName();
+        if (w.world.getPlayers().isEmpty() || active(w.world).size() >= maxConcurrent
+                || now - service.data().lastEventEnd(world) < minGap) return;
+        var rolls = new ArrayList<Roll>();
+        for (EventType t : types.values()) {
+            if (!t.enabled || running(w.world, t.key)) continue;
+            for (var rule : t.schedules)
+                if (now >= service.data().cooldownUntil(world, rule.key(t))) rolls.add(new Roll(t, rule));
+        }
+        if (rolls.isEmpty()) return;
+        Collections.shuffle(rolls);
+        var random = ThreadLocalRandom.current();
+        String season = w.date(service.settings().calendar).season().key();
+        for (Roll roll : rolls) {
+            var t = roll.type;
+            var rule = roll.rule;
+            var target = regionalTarget(w, t, rule, season);
+            if (target == null) continue;
+            service.data().cooldownUntil(world, rule.key(t), now + rule.interval());
+            if (random.nextDouble() >= rule.chance()) continue;
+            ActiveEvent e = start(t, w, target, false);
+            if (e != null) {
+                e.schedule = rule;
+                return;
+            }
+        }
+    }
+
+    private EventType.Target regionalTarget(WorldWeather w, EventType type, RegionalSchedule rule, String season) {
+        var players = new ArrayList<>(w.world.getPlayers());
+        Collections.shuffle(players);
+        for (var player : players) {
+            Location at = player.getLocation();
+            if (!rule.accepts(w, at, season) || !type.suitableAt(service, w, at)) continue;
+            if (type instanceof VolcanicEruption.Type volcano) {
+                var target = volcano.nearbyTarget(service, w, at);
+                if (target != null) return target;
+            } else return type.forcedTarget(service, w, at);
+        }
+        return null;
+    }
+
     /** One roll when the first eligible viewer is present. A quiet sky doesn't delay other events. */
     private void maybeAurora(WorldWeather w, long now) {
-        if (!(type("aurora") instanceof Aurora.Type aurora) || !aurora.enabled || !Aurora.Type.night(w)
+        if (!(type("aurora") instanceof Aurora.Type aurora) || !aurora.enabled || !aurora.schedules.isEmpty() || !Aurora.Type.night(w)
                 || active(w.world).size() >= maxConcurrent || running(w.world, aurora.key)) return;
         String name = w.world.getName();
         long night = Math.floorDiv(w.world.getFullTime(), 24000L);
@@ -140,7 +191,7 @@ public final class EventManager implements Listener {
         var candidates = new ArrayList<EventType>();
         var weights = new ArrayList<Double>();
         for (EventType t : types.values()) {
-            if (t instanceof Aurora.Type) continue;
+            if (t instanceof Aurora.Type || !t.schedules.isEmpty()) continue;
             if (!t.enabled || running(w.world, t.key) || now < service.data().cooldownUntil(w.world.getName(), t.key)) continue;
             double weight = t.weight * season.event(t.key);
             if (weight > 0) {
@@ -188,7 +239,12 @@ public final class EventManager implements Listener {
             log.severe("Event " + e.key() + " failed while ending: " + ex);
         }
         long now = System.currentTimeMillis();
-        service.data().cooldownUntil(e.world.getName(), e.key(), now + e.type.cooldown);
+        if (e.schedule == null) service.data().cooldownUntil(e.world.getName(), e.key(), now + e.type.cooldown);
+        else {
+            String key = e.schedule.key(e.type);
+            service.data().cooldownUntil(e.world.getName(), key,
+                Math.max(service.data().cooldownUntil(e.world.getName(), key), now + e.schedule.cooldown()));
+        }
         if (!(e instanceof Aurora)) service.data().lastEventEnd(e.world.getName(), now);
         Bukkit.getPluginManager().callEvent(new WeatherEventEndEvent(e.world, e.key(), e.center));
     }
@@ -207,6 +263,7 @@ public final class EventManager implements Listener {
                 n++;
             }
         }
+        if (list.isEmpty()) active.remove(world);
         return n;
     }
 

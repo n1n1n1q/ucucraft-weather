@@ -133,7 +133,7 @@ Set `/gamerule random_tick_speed 300` (or the 26.4 name of `randomTickSpeed`) on
 |---|---|---|---|
 | 9.1 | `/uw temp` in several places. | The last line lists growth percentages for wheat, carrots, melon stem, spruce sapling and cactus. | |
 | 9.2 | Plant 16 wheat at a spot at 20 °C and 16 at a spot at 5 °C (e.g. winter, or high up). Wait 2 min. | Warm plot near full growth; cold plot at roughly (5−3)/(12−3) ≈ 22% of the stages. | |
-| 9.3 | Same cold plot, add a glass roof. | `/uw temp` shows shelter pulling toward 16 °C; growth recovers (greenhouse). | |
+| 9.3 | Same cold plot, add a flat glass roof three blocks up and close all four walls. | `/uw temp` detects the greenhouse and growth improves. Open the door and compare with a sheltered plot in the same chunk. | |
 | 9.4 | Below 3 °C (default curve min). | Wheat never grows; bone meal fails. | |
 | 9.5 | Spruce sapling at −2 °C. | Grows (hardy curve min −6). Oak sapling at −2 °C: never grows. | |
 | 9.6 | Cactus at 10 °C. | Never grows (heat-loving min 12). | |
@@ -205,3 +205,16 @@ For each event: start with `/uw event start <key>` (forced, at your position or 
 | Volcano bounds and cooling | Run `/uw volcano add`, `/uw volcano bottom` in a lake and `/uw volcano top` at Y 124. Start an eruption. Observe the connected lake rising and widening one block per level up to Y 124. Stop the event. The raised layers drain top down. Only runoff and magma deposits cool into rock. Repeat with an unload, a restart and a player replacing a lava cell. Check adjacent natural lava and the replacement block. |
 | Interrupted tsunami | Stop or reload while water is inland. Unload and revisit a wet chunk. Event water drains, with existing water and player replacements intact. |
 | Event haze | Run each event alone at its centre. Compare peak fog against its `fog.density` setting, with visibly lighter haze for meteors and aurora than for a tsunami or eruption. |
+
+## Regional weather and disaster checks
+
+| Check | Expected result |
+| --- | --- |
+| Check `/uw info` and `/uw` on two clients in one region, restart, then skip a day. | Same daily outlook in the region and after restart. The next day uses a new roll. Moving systems still change local conditions. |
+| On a test world, use the README earthquake schedule with the local biome and landmass, chance 1, interval 10s and min-gap 0s. | Wrong biome, season or island prevents a start. A matching player triggers one event. `/uw event list` shows that rule's timer after a restart. Verify a second island has its own cooldown. |
+| In survival compare standing, crouching, jumping and flying during a quake. | After the warning, the main front deals distance-scaled damage once. Bracing reduces it. Later fronts diminish and only jolt grounded players. |
+| Compare contact with natural and managed lava under identical conditions. | Extra damage applies to eruption cells. On open ground the front can move three steps per update. No global eruption appears even with old YAML. |
+| Run a wave diagonally into a ridge, then stop it. | Low water covers the swept strip, higher water recedes first and broken segments stay broken. Check cleanup after chunk reload. |
+| Visit a cold beach in winter, then warm the coast above 2 °C. | Exposed still water freezes offshore, then plugin ice melts. Existing ice and player replacements survive. Check unload and restart. |
+| Sprint outside on slippery ground and in summer heat, then walk under cover. Set particle-density to 0 and back to 1. | Outdoor sprinting has momentum or extra exhaustion as appropriate. Seasonal accent particles toggle. |
+| Start a local event and a cyclone with Dynmap enabled. Start Blight on a dedicated test save. | Check the three layers, actual Blight bounds, arrows, cyclone eye and moving weather. End events and reload. Stale markers disappear, claims remain. Repeat startup without Dynmap. |

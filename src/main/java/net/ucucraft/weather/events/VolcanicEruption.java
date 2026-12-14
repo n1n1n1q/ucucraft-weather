@@ -41,7 +41,7 @@ public final class VolcanicEruption extends ActiveEvent {
         final long warningTicks;
         final boolean shake, fire;
         final float power, bombSize;
-        final int flowLength;
+        final int flowLength, steps, streams;
         final long coolingDelay;
         final List<DataStore.Volcano> builtIn = new ArrayList<>();
         final Map<DataStore.Volcano, String> builtInWorld = new HashMap<>();
@@ -62,6 +62,8 @@ public final class VolcanicEruption extends ActiveEvent {
             bombDamageRadius = c.getDouble("bombs.damage-radius", 3);
             power = (float) Math.clamp(c.getDouble("bombs.explosion-power", 3), 0, 8);
             bombSize = (float) Math.clamp(c.getDouble("bombs.size", 2.6), 1, 6);
+            steps = Math.clamp(c.getInt("lava.steps-per-update", 3), 1, 6);
+            streams = Math.clamp(c.getInt("lava.streams", 12), 1, 24);
             flowLength = Math.clamp(c.getInt("lava.flow-length", 90), 4, 256);
             coolingDelay = Math.max(0, Specs.duration(c, "lava.cool-after", 60_000));
             fire = c.getBoolean("bombs.fire", false);
@@ -115,6 +117,15 @@ public final class VolcanicEruption extends ActiveEvent {
             for (DataStore.Volcano v : volcanoes)
                 if (Math.hypot(at.getX() - v.x(), at.getZ() - v.z()) <= trigger) return true;
             return false;
+        }
+
+        public Target nearbyTarget(WeatherService service, WorldWeather world, Location at) {
+            for (var v : volcanoes(service, world.world.getName())) {
+                if (Math.hypot(at.getX() - v.x(), at.getZ() - v.z()) > trigger) continue;
+                Target target = crater(service, world.world, v);
+                if (target != null) return target;
+            }
+            return null;
         }
 
         /** Forced: the nearest volcano within 1000 blocks with a usable lake at the saved bottom. */
@@ -323,12 +334,12 @@ public final class VolcanicEruption extends ActiveEvent {
 
     private void advanceFlows() {
         if (flows.isEmpty()) {
-            for (int i = 0; i < 8; i++) {
-                double heading = i * Math.PI / 4;
+            for (int i = 0; i < type.streams; i++) {
+                double heading = i * 2 * Math.PI / type.streams;
                 flows.add(new Flow(lake.rim(heading), heading));
             }
         }
-        for (Flow flow : flows) {
+        for (int step = 0; step < type.steps; step++) for (Flow flow : flows) {
             if (flow.distance >= type.flowLength) continue;
             if (!world.isChunkLoaded(flow.x >> 4, flow.z >> 4)) continue;
             // Finish the vertical drop in this column before choosing the next downhill step.
@@ -349,9 +360,16 @@ public final class VolcanicEruption extends ActiveEvent {
                 int y = world.getHighestBlockYAt(x, z, org.bukkit.HeightMap.MOTION_BLOCKING) + 1;
                 if (y < bestY) { bestY = y; bestX = x; bestZ = z; }
             }
-            if (bestY > flow.y || (flow.distance == 0 && bestY == flow.y)) continue;
+            if (bestY > flow.y) continue;
             int bottom = Math.max(bestY, flow.y - 4);
-            for (int y = bottom; y <= Math.min(flow.y, center.getBlockY() - 1); y++) placeLava(bestX, y, bestZ);
+            for (int y = bottom; y <= flow.y; y++) placeLava(bestX, y, bestZ);
+            // Join diagonal steps at the upper lip so streams stay connected on a steep face.
+            if (bestX != flow.x && bestZ != flow.z) {
+                placeLava(flow.x, flow.y, bestZ);
+                placeLava(bestX, flow.y, flow.z);
+            }
+            if (flow.distance % 5 == 0 && service.settings().particleDensity > 0)
+                world.spawnParticle(Particle.LAVA, bestX + 0.5, bottom + 1, bestZ + 0.5, 3, 0.4, 0.2, 0.4, 0);
             flow.x = bestX;
             flow.z = bestZ;
             flow.distance++;

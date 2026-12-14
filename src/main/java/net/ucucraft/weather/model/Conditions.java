@@ -6,7 +6,7 @@ import java.util.Set;
 
 /** Named weather conditions derived from a sample and temperature, used by effects and display. */
 public enum Conditions {
-    CLEAR, CLOUDY, RAIN, SNOW, STORM, BLIZZARD, FOG, WINDY, HEAT, COLD, DAY, NIGHT;
+    SLIPPERY, CLEAR, CLOUDY, RAIN, SNOW, STORM, BLIZZARD, FOG, WINDY, HEAT, COLD, DAY, NIGHT;
 
     public record Thresholds(double rain, double storm, double fog, double windy, double blizzardWind, double snowBelow,
                              double heat, double cold) {}

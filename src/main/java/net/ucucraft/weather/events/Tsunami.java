@@ -10,6 +10,7 @@ import net.ucucraft.weather.event.EventType;
 import net.ucucraft.weather.fx.Displays;
 import net.ucucraft.weather.fx.PackBuilder;
 import net.ucucraft.weather.model.Shapes;
+import net.ucucraft.weather.model.Surge;
 import net.ucucraft.weather.model.Vec;
 import net.ucucraft.weather.util.Specs;
 import net.ucucraft.weather.util.Specs.EffectSpec;
@@ -45,7 +46,7 @@ public final class Tsunami extends ActiveEvent {
             height = Math.clamp(c.getDouble("height", 14), 3, 40);
             runUp = Math.max(10, c.getDouble("run-up", 90));
             startDistance = Math.clamp(c.getDouble("start-distance", 110), 30, 150);
-            waveSpeed = Math.max(4, c.getDouble("wave-speed", 18));
+            waveSpeed = Math.clamp(c.getDouble("wave-speed", 18), 4, 32);
             segment = Math.clamp(c.getDouble("segment", 10), 4, 24);
             push = c.getDouble("push", 0.9);
             damage = c.getDouble("damage", 4);
@@ -109,11 +110,13 @@ public final class Tsunami extends ActiveEvent {
 
     /** One stretch of the wave front. */
     private static final class Segment {
-        final double side;
+        final double side, width;
         ItemDisplay display;
+        boolean broken;
         double crest;                  // world y of the crest this tick; NaN when broken
-        Segment(double side) {
-            this.side = side;
+        Segment(double left, double width) {
+            this.width = width;
+            this.side = left + width / 2;
         }
     }
 
@@ -123,14 +126,17 @@ public final class Tsunami extends ActiveEvent {
     private final List<Segment> segments = new ArrayList<>();
     private final Set<UUID> hurt = new HashSet<>(), shownTo = new HashSet<>();
     private boolean crashed;
+    private double previous;
 
     Tsunami(Type type, WeatherService service, WorldWeather weather, Location center, Vec seaward, long durationTicks) {
         super(type, service, weather, center, Math.max(type.radiusBlocks, type.startDistance) + 40, durationTicks);
         this.type = type;
+        previous = -type.startDistance - 1;
         this.inland = seaward.times(-1);
         this.across = new Vec(-inland.z(), inland.x());
         this.sea = world.getSeaLevel();
-        for (double s = -type.radiusBlocks + type.segment / 2; s < type.radiusBlocks; s += type.segment) segments.add(new Segment(s));
+        for (double left = -type.radiusBlocks; left < type.radiusBlocks; left += type.segment)
+            segments.add(new Segment(left, Math.min(type.segment, type.radiusBlocks - left)));
     }
 
     /** Distance of the front from the centre along its travel: out at sea during the warning, then moving in. */
@@ -180,6 +186,7 @@ public final class Tsunami extends ActiveEvent {
         if (moving) {
             floodFront(f);
             sweep(f);
+            previous = f;
         }
     }
 
@@ -188,13 +195,22 @@ public final class Tsunami extends ActiveEvent {
         for (Segment s : segments) {
             double x = center.getX() + inland.x() * f + across.x() * s.side, z = center.getZ() + inland.z() * f + across.z() * s.side;
             int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
-            if (!world.isChunkLoaded(bx >> 4, bz >> 4) || h < 0.8) {
+            if (s.broken || !world.isChunkLoaded(bx >> 4, bz >> 4) || h < 0.8) {
                 s.crest = Double.NaN;
                 continue;
             }
             int ground = world.getHighestBlockYAt(bx, bz, org.bukkit.HeightMap.OCEAN_FLOOR);
-            double top = sea + h;
-            s.crest = top - Math.max(sea - 2, ground) < 1 ? Double.NaN : top;
+            double top = sea + h * (0.94 + 0.06 * Math.sin(s.side * 0.16 + age * 0.09));
+            if (age >= type.warningTicks) {
+                // A ridge between two updates must still stop the wave.
+                for (double a = previous; a < f; a += 0.75) {
+                    int ix = (int)Math.floor(x + inland.x() * (a - f)), iz = (int)Math.floor(z + inland.z() * (a - f));
+                    if (world.isChunkLoaded(ix >> 4, iz >> 4))
+                        ground = Math.max(ground, world.getHighestBlockYAt(ix, iz, org.bukkit.HeightMap.OCEAN_FLOOR));
+                }
+                if (ground >= top - 1) s.broken = true;
+            }
+            s.crest = s.broken || top - Math.max(sea - 2, ground) < 1 ? Double.NaN : top;
         }
     }
 
@@ -220,7 +236,7 @@ public final class Tsunami extends ActiveEvent {
             } else s.display.teleport(at);
             double d = depth(tall);
             Displays.transform(s.display, new Vector3f(0, (float) (tall / 2), 0), rot, 0,
-                new Vector3f((float) (type.segment * 1.12 / 3), (float) (tall / 3), (float) (d / 3)), EventManager.TICK);
+                new Vector3f((float) (s.width * 1.12 / 3), (float) (tall / 3), (float) (d / 3)), EventManager.TICK);
         }
         for (Player p : near) {
             boolean wants = pack(p), shown = shownTo.contains(p.getUniqueId());
@@ -242,27 +258,41 @@ public final class Tsunami extends ActiveEvent {
                 if (Double.isNaN(s.crest)) continue;
                 double x = center.getX() + inland.x() * f + across.x() * s.side, z = center.getZ() + inland.z() * f + across.z() * s.side;
                 if (Math.hypot(x - p.getLocation().getX(), z - p.getLocation().getZ()) > 320) continue;
-                p.spawnParticle(Particle.SPLASH, x, s.crest, z, model ? 12 : 40, type.segment / 2, 0.6, 1.5, 0.3, null, true);
-                p.spawnParticle(Particle.CLOUD, x, s.crest + 0.5, z, model ? 2 : 6, type.segment / 2, 0.5, 1, 0.03, null, true);
-                if (!model) p.spawnParticle(Particle.FALLING_WATER, x, (s.crest + sea) / 2, z, 30, type.segment / 2, (s.crest - sea) / 2, 1.5, 0, null, true);
+                double density = service.settings().particleDensity * (0.5 + 0.5 * (s.crest - sea) / type.height);
+                if (density <= 0) continue;
+                p.spawnParticle(Particle.SPLASH, x, s.crest, z, (int)Math.ceil(density * (model ? 12 : 40)), s.width / 2, 0.6, 1.5, 0.3, null, true);
+                p.spawnParticle(Particle.CLOUD, x, s.crest + 0.5, z, (int)Math.ceil(density * (model ? 2 : 6)), s.width / 2, 0.5, 1, 0.03, null, true);
+                if (!model) p.spawnParticle(Particle.FALLING_WATER, x, (s.crest + sea) / 2, z, (int)Math.ceil(30 * density), s.width / 2, (s.crest - sea) / 2, 1.5, 0, null, true);
             }
         }
     }
 
-    /** A moving ridge and surge channels of real water, renewed as the front travels. */
+    private record Flood(int x, int z, int base, int top) {}
+
     private void floodFront(double f) {
+        var columns = new ArrayList<Flood>();
         for (Segment s : segments) {
             if (Double.isNaN(s.crest)) continue;
-            for (int i = 0; i < type.segment; i++) {
-                double side = s.side - type.segment / 2 + i;
-                int x = (int) Math.floor(center.getX() + inland.x() * f + across.x() * side);
-                int z = (int) Math.floor(center.getZ() + inland.z() * f + across.z() * side);
-                if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
-                int top = Math.min(world.getMaxHeight() - 1, (int) s.crest);
-                int base = Math.max(sea - 1, world.getHighestBlockYAt(x, z, org.bukkit.HeightMap.OCEAN_FLOOR) + 1);
-                int surge = i % 4 == 0 ? top : Math.min(top, base + 2);
-                for (int y = base; y <= surge; y++)
-                    service.fluids().place(world.getBlockAt(x, y, z), Material.WATER, 0, 1200);
+            Surge.strip(center.getX(), center.getZ(), inland, previous, f,
+                s.side - s.width / 2, s.side + s.width / 2, (x, z, along, side) -> {
+                    if (!world.isChunkLoaded(x >> 4, z >> 4)) return;
+                    int base = Math.max(sea - 1, world.getHighestBlockYAt(x, z, org.bukkit.HeightMap.OCEAN_FLOOR) + 1);
+                    if (base == sea - 1 && !world.getBlockAt(x, base, z).getType().isAir()) base++;
+                    int top = Math.min(world.getMaxHeight() - 1, (int)s.crest);
+                    if (base <= top) columns.add(new Flood(x, z, base, top));
+                });
+        }
+        // Cover the whole width before spending spare capacity on the higher crest.
+        int budget = 2048;
+        for (int layer = 0; layer <= 4 && budget > 0; layer++) {
+            long delay = Surge.drainMillis(layer, type.waveSpeed, height(f));
+            for (var c : columns) {
+                if (c.base + layer > c.top) continue;
+                if (layer > 0 && Math.floorMod(c.x * 31 + c.z * 17, 6) < layer + 1) continue;
+                var block = world.getBlockAt(c.x, c.base + layer, c.z);
+                if (!block.getType().isAir() || (layer > 0 && block.getRelative(0, -1, 0).getType() != Material.WATER)) continue;
+                service.fluids().place(block, Material.WATER, 0, delay);
+                if (--budget == 0) break;
             }
         }
     }
@@ -280,11 +310,14 @@ public final class Tsunami extends ActiveEvent {
             Location l = e.getLocation();
             double along = (l.getX() - center.getX()) * inland.x() + (l.getZ() - center.getZ()) * inland.z();
             double side = (l.getX() - center.getX()) * across.x() + (l.getZ() - center.getZ()) * across.z();
-            if (Math.abs(along - f) > d / 2 + 1.5 || Math.abs(side) > type.radiusBlocks) continue;
+            double behind = f - along;
+            if (behind < -1 || behind > Math.max(f - previous, d) || Math.abs(side) > type.radiusBlocks) continue;
             Segment s = segments.get(Math.clamp((int) ((side + type.radiusBlocks) / type.segment), 0, segments.size() - 1));
             if (Double.isNaN(s.crest) || l.getY() > s.crest + 0.5) continue;
-            Vector v = e.getVelocity().multiply(0.35)
-                .add(new Vector(inland.x() * type.push, l.getY() < s.crest - 1.5 ? 0.22 : 0.08, inland.z() * type.push));
+            double phase = Shapes.clamp01(behind / d);
+            double push = type.push * (1 - 1.35 * Shapes.smoothstep(0.25, 1, phase));
+            double lift = (l.getY() < s.crest - 1.5 ? 0.22 : 0.08) * (1 - phase);
+            Vector v = e.getVelocity().multiply(0.35).add(new Vector(inland.x() * push, lift, inland.z() * push));
             e.setVelocity(v);
             e.setFireTicks(0);
             if (e instanceof LivingEntity le && hurt.add(e.getUniqueId())) {

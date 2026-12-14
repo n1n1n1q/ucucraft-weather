@@ -115,6 +115,9 @@ public final class WeatherCommand implements BasicCommand {
         var local = s.local();
         info(p, d.season().displayName() + ", day " + (d.dayOfSeason() + 1) + " of " + d.season().days()
             + " (year day " + (d.dayOfYear() + 1) + "/" + service().settings().calendar.yearLength() + ", day " + d.day() + ")");
+        info(p, "Today · " + s.outlook().name().toLowerCase(Locale.ROOT) + " · "
+            + w.landmass(p.getLocation().getBlockX(), p.getLocation().getBlockZ()) + " · "
+            + p.getLocation().getBlock().getBiome().getKey());
         info(p, "Here: " + (local.region() != null ? local.region() : local.openSea() ? "open sea" : "unmapped")
             + ", " + local.belt().displayName() + " belt" + (local.mapped() ? "" : " (from biome temperature)"));
         info(p, String.format(Locale.ROOT, "%.1f°C%s · %s", s.felt(), s.heatSource() > 0 ? " (near fire)" : "",
@@ -137,6 +140,7 @@ public final class WeatherCommand implements BasicCommand {
             t.weather(), t.events(), t.shelter(), t.total(), s.heatSource(), s.felt()));
         info(p, "Exposed to sky: " + s.exposed() + ", surface Y " + (s.local().surfaceY() == Integer.MIN_VALUE ? "unknown" : s.local().surfaceY()));
         GrowthListener g = plugin.growth();
+        info(p, g.greenhouse(p.getLocation().getBlock()) ? "Greenhouse · crops buffered toward 22°C" : "No enclosed greenhouse here");
         StringBuilder sb = new StringBuilder("Growth here: ");
         for (Material m : List.of(Material.WHEAT, Material.CARROTS, Material.MELON_STEM, Material.SPRUCE_SAPLING, Material.CACTUS))
             sb.append(m.getKey().getKey()).append(String.format(Locale.ROOT, " %.0f%%  ", 100 * g.factor(m, p.getLocation().getBlock())));
@@ -286,6 +290,14 @@ public final class WeatherCommand implements BasicCommand {
             case "list" -> {
                 long now = System.currentTimeMillis();
                 for (EventType t : events.types()) {
+                    if (!t.schedules.isEmpty()) {
+                        for (var rule : t.schedules) {
+                            long wait = service().data().cooldownUntil(w.world.getName(), rule.key(t)) - now;
+                            info(p, t.key + " / " + rule.id() + (!t.enabled ? " disabled" : wait > 0
+                                ? " next roll in " + Durations.format(wait) : " ready"));
+                        }
+                        continue;
+                    }
                     if (t instanceof Aurora.Type a) {
                         info(p, t.key + (a.enabled ? "" : " (disabled)") + ", " + Math.round(a.nightlyChance * 100) + "% per eligible night");
                         continue;

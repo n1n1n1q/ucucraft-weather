@@ -24,6 +24,7 @@ public abstract class ActiveEvent {
     public final double radius;
     public final long durationTicks;
     protected long age;
+    RegionalSchedule schedule;
     private long lastLoop = Long.MIN_VALUE;
 
     protected ActiveEvent(EventType type, WeatherService service, WorldWeather weather, Location center, double radius,

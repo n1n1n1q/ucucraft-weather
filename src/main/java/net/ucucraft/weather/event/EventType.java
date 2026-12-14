@@ -26,6 +26,7 @@ public abstract class EventType {
     public final double weight;
     public final long[] duration;
     public final long cooldown;
+    public final List<RegionalSchedule> schedules;
     public final String fogProfile;
     public final double fogDensity;
     public final SoundSpec startSound, loopSound, endSound;
@@ -40,6 +41,7 @@ public abstract class EventType {
         this.weight = Math.max(0, config.getDouble("weight", 1));
         this.duration = Specs.durationRange(config.get("duration"), 120_000);
         this.cooldown = Specs.duration(config, "cooldown", 3_600_000);
+        this.schedules = RegionalSchedule.read(config, cooldown, log);
         this.startSound = Specs.sound(config, "sounds.start", log);
         this.loopSound = Specs.sound(config, "sounds.loop", log);
         this.endSound = Specs.sound(config, "sounds.end", log);

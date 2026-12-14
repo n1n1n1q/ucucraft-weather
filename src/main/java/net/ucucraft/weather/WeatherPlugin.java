@@ -33,6 +33,8 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
     private PlayerWeather players;
     private GrowthListener growth;
     private Fx fx;
+    private net.ucucraft.weather.world.ShoreIce ice;
+    private Runnable clearMap;
     private final List<BukkitTask> tasks = new ArrayList<>();
 
     @Override
@@ -57,8 +59,13 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         var pm = getServer().getPluginManager();
         pm.registerEvents(players, this);
         pm.registerEvents(service.fluids(), this);
+        ice = new net.ucucraft.weather.world.ShoreIce(service);
+        pm.registerEvents(ice, this);
         for (var world : getServer().getWorlds())
-            for (var chunk : world.getLoadedChunks()) service.fluids().resume(chunk);
+            for (var chunk : world.getLoadedChunks()) {
+                service.fluids().resume(chunk);
+                ice.resume(chunk);
+            }
         pm.registerEvents(growth, this);
         pm.registerEvents(service.events(), this);
         pm.registerEvents(this, this);
@@ -106,6 +113,19 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         tasks.clear();
         Settings.Performance perf = service.settings().performance;
         var scheduler = getServer().getScheduler();
+        tasks.add(scheduler.runTaskTimer(this, ice::tick, 20, 20));
+        if (clearMap != null) clearMap.run();
+        clearMap = null;
+        if (getConfig().getBoolean("dynmap.enabled", true) && getServer().getPluginManager().isPluginEnabled("dynmap")) {
+            try {
+                var overlay = new net.ucucraft.weather.integration.DynmapOverlay(this);
+                clearMap = overlay::clear;
+                long interval = 20L * Math.clamp(getConfig().getInt("dynmap.refresh-seconds", 10), 3, 300);
+                tasks.add(scheduler.runTaskTimer(this, overlay, 20, interval));
+            } catch (LinkageError ex) {
+                getLogger().warning("Dynmap API unavailable: " + ex);
+            }
+        }
         tasks.add(scheduler.runTaskTimer(this, service::tickAtmosphere, perf.atmosphereInterval(), perf.atmosphereInterval()));
         tasks.add(scheduler.runTaskTimer(this, players::update, 5, perf.playerInterval()));
         tasks.add(scheduler.runTaskTimer(this, players::updateSky, 6, 2));
@@ -126,6 +146,7 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         tasks.forEach(BukkitTask::cancel);
+        if (clearMap != null) clearMap.run();
         if (service != null) {
             service.events().stopAll();
             service.data().saveIfDirty();
@@ -147,6 +168,11 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
 
     public GrowthListener growth() {
         return growth;
+    }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldUnload(org.bukkit.event.world.WorldUnloadEvent event) {
+        service.unload(event.getWorld());
     }
 
     @EventHandler
