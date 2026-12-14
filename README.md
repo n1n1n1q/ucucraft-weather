@@ -4,6 +4,14 @@ Paper plugin (Paper 26.4 build 61, Java 25) for regional seasons and weather on 
 
 The test protocol is [docs/TEST_PROTOCOL.md](docs/TEST_PROTOCOL.md).
 
+## Weather menu
+
+Run `/uw` to see local weather, the season, felt temperature, shelter, wind, precipitation, cloud cover and visibility. Select the events and effects card for full details and live countdowns. **Four-day outlook** shows today and the next three in-game days for the current region. It follows the season calendar, including day skips. A passing storm or local event can still change actual conditions. The forecast button disappears when daily weather is disabled.
+
+Open **Field guide** or run `/uw guide` for weather systems, enabled events, greenhouse instructions and climate effects. Scroll with the mouse wheel, click to select, sneak to go back and press F to close. `/uw info` still prints a reading in chat.
+
+Install the matching Countries and Weather builds together for the shared overlay. Countries supplies the cursor, screen size, theme and UI pack. Its pack prompt, combat restrictions and interruption settings apply to Weather too. Weather's separate effects pack controls sky, sound and event visuals. Weather uses Paper dialogs for local conditions and the guide when Countries is absent, and also while the overlay cannot open: aboard a ship or other vehicle, in water, gliding, on fire or just after taking damage.
+
 ## Regional weather and Dynmap
 
 Use `/uw` to see today's regional outlook alongside the current weather. At dawn the calendar picks a new outlook from the world seed, day and region. Open water and unmapped terrain use 768-block sectors. The outlook survives a restart and follows calendar skips. A rainy day supplies baseline precipitation, a windy day strengthens light winds, and a misty day adds fog. Hot and frosty days shift temperatures by +4 and −5 °C. Fair days leave moving weather systems in control.
@@ -157,5 +165,7 @@ Durations are written like `90s`, `30m` or `1h30m`. Particles, sounds and effect
 ```
 sh gradlew build
 ```
+
+Use Java 25. The Weather wrapper also builds the shared UI from the sibling `../ucucraft-countries` checkout. For a standalone build place a Countries jar providing `com.ucucraft.ui.paper.MenuHost` at `libs/countries-1.3.0.jar`. Weather does not bundle Countries classes. Screen tests use the framework's visual lint and write panel previews to `build/ui-previews`.
 
 The build includes the sibling `../ucucraft-natural-resources` when present (else `libs/ucucraft-natural-resources-0.1.0.jar`). Output: `build/libs/UcucraftWeather-0.1.0.jar`. Unit tests cover the calendar, temperature, atmosphere (sampling, drift, cyclones, seasons, a 24-hour stability run) and the bundled YAML files.

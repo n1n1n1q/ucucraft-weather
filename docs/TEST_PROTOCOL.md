@@ -4,6 +4,18 @@ Run this on a **scratch Paper 26.4 server**, never on a played world. Every case
 
 Commands are `/uw` (alias of `/uweather`). Everything except `/uw`, `/uw guide` and `/uw info` needs `ucucraftweather.admin`.
 
+## Weather screens
+
+| Check | Expected |
+|---|---|
+| Start with matching Countries and Weather builds. Accept the Countries pack and run `/uw` on solid ground. | One overlay opens. The log says Weather screens connected to Countries. The location, season and readings agree with `/uw info`. |
+| Select the events and effects card during a local event. | The remaining time changes once per second. Events outside the player's area are absent. Scroll to read long lists. |
+| Open Four-day outlook near a season boundary. Advance one day with `/uw season skip 1`. | The regional outlook previously shown for tomorrow moves to today in the same region. The season and day number advance together. |
+| Run `/uw guide`, scroll and sneak. Press F on the dashboard. | The guide lists configured rules. Sneak returns to local weather and F releases the seat. |
+| Switch between `/country` and `/uw`, then run `/uw reload` from console. | One cursor and seat remain during switches. Weather reload closes Weather screens only. Check `/countryadmin uitest` for leftovers. |
+| Run `/uw` in a boat, while swimming and just after freeze damage in a blizzard. | A Paper dialog opens each time with the same reading and the four-day outlook on one line. No refusal appears in chat. |
+| Decline the Countries pack and run `/uw`. Restart without Countries and repeat. | With the overlay enabled, Countries explains the missing pack. Without Countries, Weather opens a Paper dialog and both guide links work. |
+
 ## 0. Setup and self-test
 
 | # | Steps | Expected | ✓ |

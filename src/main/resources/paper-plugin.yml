@@ -9,6 +9,10 @@ description: Regional seasons, moving weather systems, temperature, real fog and
 
 dependencies:
   server:
+    Countries:
+      load: BEFORE
+      required: false
+      join-classpath: true
     UcucraftNaturalResources:
       load: BEFORE
       required: false

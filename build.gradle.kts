@@ -22,6 +22,10 @@ dependencies {
     } else {
         compileOnly(files("libs/ucucraft-natural-resources-0.1.0.jar"))
     }
+    val menus = if (file("../ucucraft-countries").isDirectory) "com.ucucraft:countries:1.3.0"
+        else files("libs/countries-1.3.0.jar")
+    compileOnly(menus)
+    testImplementation(menus)
     testImplementation("io.papermc.paper:paper-api:26.4.build.61-alpha")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -49,6 +53,8 @@ tasks {
     }
     test {
         useJUnitPlatform()
+        systemProperty("java.awt.headless", "true")
+        systemProperty("ui.previewDir", layout.buildDirectory.dir("ui-previews").get().asFile.absolutePath)
     }
     runServer {
         minecraftVersion("26.4")

@@ -36,9 +36,15 @@ public final class WeatherCommand implements BasicCommand {
         "volcano", "pack", "timescale", "selftest", "reload");
 
     private final WeatherPlugin plugin;
+    private final WeatherMenu menu;
 
     public WeatherCommand(WeatherPlugin plugin) {
         this.plugin = plugin;
+        this.menu = WeatherMenu.connect(plugin);
+    }
+
+    public void closeMenus() {
+        menu.closeAll();
     }
 
     private WeatherService service() {
@@ -87,7 +93,7 @@ public final class WeatherCommand implements BasicCommand {
             return true;
         }
         switch (sub) {
-            case "weather", "guide" -> WeatherDialog.open(plugin, player, w, sub.equals("guide"));
+            case "weather", "guide" -> menu.open(player, w, sub.equals("guide"));
             case "info" -> info(player, w);
             case "temp" -> temp(player, w);
             case "debug" -> {

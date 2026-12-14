@@ -35,6 +35,7 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
     private Fx fx;
     private net.ucucraft.weather.world.ShoreIce ice;
     private Runnable clearMap;
+    private WeatherCommand command;
     private final List<BukkitTask> tasks = new ArrayList<>();
 
     @Override
@@ -71,7 +72,8 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         pm.registerEvents(this, this);
         pm.registerEvents(fx.pack(), this);
         pm.registerEvents(fx.displays(), this);
-        registerCommand("uweather", "Weather info, debug HUD and test commands.", List.of("uw"), new WeatherCommand(this));
+        command = new WeatherCommand(this);
+        registerCommand("uweather", "Weather info, debug HUD and test commands.", List.of("uw"), command);
         getServer().getServicesManager().register(WeatherApi.class, new ApiImpl(service), this, ServicePriority.Normal);
         if (pm.isPluginEnabled("PlaceholderAPI")) {
             new net.ucucraft.weather.integration.Placeholders(this).register();
@@ -137,6 +139,7 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
 
     public void reload() {
         Settings settings = load();
+        command.closeMenus();
         service.reload(settings);
         configureFx(settings);
         growth.clearCache();
@@ -145,6 +148,7 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (command != null) command.closeMenus();
         tasks.forEach(BukkitTask::cancel);
         if (clearMap != null) clearMap.run();
         if (service != null) {
