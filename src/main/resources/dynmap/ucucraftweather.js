@@ -255,8 +255,11 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 		ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 	}
 
-	/** Paints per-pixel colour over a screen rectangle at a coarse step, then scales it up smoothly. */
-	function raster(ctx, x0, y0, x1, y1, step, pixel) {
+	/**
+	 * Paints per-pixel colour over a screen rectangle at a coarse step, then scales it up smoothly.
+	 * blur (screen pixels) hides the staircase that plain upscaling leaves on sharp edges.
+	 */
+	function raster(ctx, x0, y0, x1, y1, step, pixel, blur) {
 		x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
 		x1 = Math.min(view.w, Math.ceil(x1)); y1 = Math.min(view.h, Math.ceil(y1));
 		var w = Math.ceil((x1 - x0) / step), h = Math.ceil((y1 - y0) / step);
@@ -272,7 +275,9 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 		sctx.putImageData(img, 0, 0);
 		screenSpace(ctx);
 		ctx.imageSmoothingEnabled = true;
+		if (blur) ctx.filter = 'blur(' + (blur * DPR).toFixed(1) + 'px)';
 		ctx.drawImage(small, 0, 0, w, h, x0, y0, w * step, h * step);
+		if (blur) ctx.filter = 'none';
 	}
 
 	// ---------------------------------------------------------------- wind
@@ -397,46 +402,51 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 
 	var fogLayer = { name: 'Fog clouds', active: false, fps: 12 };
 	var FLOW_PERIOD = 12, FLOW_SPEED = 28;
+	// Blocks per noise unit. Banks are a few hundred blocks across at every zoom, with wisps
+	// on top that fade out when zoomed too far for the samples to resolve them.
+	var FOG_BANKS = 36, FOG_WISPS = 9;
 
 	function drawFog(ctx, t) {
 		clear(ctx);
-		if (!data || !view || data.maxFog < data.fogThreshold - 0.1) return;
+		if (!data || !view || data.maxFog < data.fogThreshold) return;
 		var th = data.fogThreshold, s = [0, 0, 0, 0, 0, 0, 0];
 		var ph1 = (t / FLOW_PERIOD) % 1, ph2 = (ph1 + 0.5) % 1, w1 = 1 - Math.abs(2 * ph1 - 1), w2 = 1 - w1;
 		var d1 = ph1 * FLOW_PERIOD * FLOW_SPEED, d2 = ph2 * FLOW_PERIOD * FLOW_SPEED;
-		var step = Math.max(4, Math.round(Math.sqrt(view.w * view.h / 45000)));
+		var step = clamp(Math.round(Math.sqrt(view.w * view.h / 40000)), 3, 6);
+		var spacing = view.blocksPerPx * step;                       // blocks between samples
+		var wisps = 0.3 * (1 - smooth(3, 10, spacing));
+		var soft = 0.16 + 0.2 * smooth(4, 40, spacing);              // softer edges from far away
 		var b = screenBox(data.x0, data.z0, data.x1, data.z1);
-		// Texture scales in blocks per noise unit; never finer than the raster samples, or it turns to grain.
-		var fine = Math.max(4, view.blocksPerPx * step * 1.6), coarse = Math.max(14, fine * 3.2);
 		raster(ctx, b.x0, b.y0, b.x1, b.y1, step, function(x, z, out, o) {
 			if (!sample(x, z, s) || s[2] < th) return;
-			var cover = smooth(th, th + 0.3, s[2]);
+			var cover = smooth(th, th + 0.35, s[2]);
 			// Two phases of a looping flow: the texture drifts with the local wind without smearing.
-			var n = w1 * noise((x - s[0] * d1) / coarse, (z - s[1] * d1) / coarse)
-				+ w2 * noise((x - s[0] * d2) / coarse + 41, (z - s[1] * d2) / coarse + 17);
-			n = 0.75 * n + 0.25 * noise((x - s[0] * d1 * 1.6) / fine + 7, (z - s[1] * d1 * 1.6) / fine + 3);
-			var edge = 0.7 - 0.5 * cover;
-			var a = smooth(edge - 0.12, edge + 0.3, n) * (0.45 + 0.55 * cover) * smooth(th, th + 0.06, s[2]);
+			var n = w1 * noise((x - s[0] * d1) / FOG_BANKS, (z - s[1] * d1) / FOG_BANKS)
+				+ w2 * noise((x - s[0] * d2) / FOG_BANKS + 41, (z - s[1] * d2) / FOG_BANKS + 17);
+			if (wisps > 0) n = (1 - wisps) * n + wisps * noise((x - s[0] * d1 * 1.5) / FOG_WISPS + 7, (z - s[1] * d1 * 1.5) / FOG_WISPS + 3);
+			var edge = 0.74 - 0.56 * cover;
+			var a = smooth(edge - soft, edge + soft, n) * (0.3 + 0.7 * cover);
 			if (a <= 0.01) return;
-			var shade = 0.84 + 0.34 * (n - 0.5);
-			out[o] = clamp(s[4] * shade + 26 * n, 0, 255);
-			out[o + 1] = clamp(s[5] * shade + 26 * n, 0, 255);
-			out[o + 2] = clamp(s[6] * shade + 30 * n, 0, 255);
-			out[o + 3] = 255 * fogOpacity * 0.85 * a;
-		});
-		// A soft shadow under the clouds lifts them off the terrain.
+			var lift = 0.9 + 0.25 * (n - 0.5);
+			out[o] = clamp(s[4] * lift + 22, 0, 255);
+			out[o + 1] = clamp(s[5] * lift + 22, 0, 255);
+			out[o + 2] = clamp(s[6] * lift + 26, 0, 255);
+			out[o + 3] = 255 * fogOpacity * 0.8 * a;
+		}, step * 0.9);
+		// Close in, a soft shadow lifts the clouds off the terrain; from far away it only muddies the map.
+		if (view.blocksPerPx > 3) return;
 		var shadow = drawFog.shadow || (drawFog.shadow = document.createElement('canvas'));
 		shadow.width = ctx.canvas.width;
 		shadow.height = ctx.canvas.height;
 		var sh = shadow.getContext('2d');
 		sh.drawImage(ctx.canvas, 0, 0);
 		sh.globalCompositeOperation = 'source-in';
-		sh.fillStyle = 'rgba(20, 26, 34, 0.35)';
+		sh.fillStyle = 'rgba(20, 26, 34, 0.25)';
 		sh.fillRect(0, 0, shadow.width, shadow.height);
 		sh.globalCompositeOperation = 'source-over';
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.globalCompositeOperation = 'destination-over';
-		ctx.drawImage(shadow, 5 * DPR, 7 * DPR);
+		ctx.drawImage(shadow, 4 * DPR, 6 * DPR);
 		ctx.globalCompositeOperation = 'source-over';
 	}
 
@@ -495,19 +505,6 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 			out[o] = lum - 6; out[o + 1] = lum; out[o + 2] = lum + 6;
 			out[o + 3] = 255 * Math.min(0.92, dens * 1.05);
 		});
-		// Eye and outer circulation.
-		worldSpace(ctx);
-		ctx.lineWidth = px(1.2);
-		ctx.setLineDash([px(5), px(5)]);
-		ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-		ctx.beginPath();
-		ctx.arc(cx, cz, R, 0, Math.PI * 2);
-		ctx.stroke();
-		ctx.setLineDash([]);
-		ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-		ctx.beginPath();
-		ctx.arc(cx, cz, Math.max(R * eye, px(3)), 0, Math.PI * 2);
-		ctx.stroke();
 		var p = toScreen(cx + R * 0.72, cz - R * 0.72, [0, 0]);
 		screenSpace(ctx);
 		ctx.font = '600 12px sans-serif';
@@ -1061,11 +1058,13 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 		update: function() {
 			if (!this.div) return;
 			var any = layers.some(function(s) { return s.active; });
-			this.div.style.display = any && data ? 'block' : 'none';
+			if (!any) this.here.textContent = '';
+			// Cyclones and events alone have no scale to show, so the box appears only with a readout.
+			var show = data && (windField.active || fogLayer.active || this.here.textContent);
+			this.div.style.display = show ? 'block' : 'none';
 			this.wind.style.display = windField.active ? 'block' : 'none';
 			this.fog.style.display = fogLayer.active && data ? 'block' : 'none';
 			if (data) this.fog.textContent = 'Fog clouds where fog is at least ' + Math.round(data.fogThreshold * 100) + '%';
-			if (!any) this.here.textContent = '';
 		}
 	});
 	var legend = new Legend();
@@ -1098,6 +1097,7 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 			if (inside) parts.push(ev.label || (title(ev.key) + (ev.duration ? ', ' + duration(ev.duration - ageOf(ev)) + ' left' : '')));
 		});
 		legend.here.textContent = parts.join(' · ');
+		legend.update();
 	});
 
 	map.on('movestart zoomstart', function() {
