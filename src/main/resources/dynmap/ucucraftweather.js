@@ -825,23 +825,40 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 			ctx.stroke();
 		},
 
+		// Curtains seen from above: a bright green lower edge that fades poleward into violet, broken into
+		// north-south rays that shimmer and slide along the ribbon. Two ribbons per belt fold over each other.
 		aurora: function(ctx, e, t) {
 			var k = clamp(e.strength, 0, 1), bands = e.bands || [];
+			if (!bands.length || k <= 0) return;
+			var step = clamp(Math.round(Math.sqrt(view.w * view.h / 50000)), 3, 6);
+			var rayScale = Math.max(16, view.blocksPerPx * step * 1.4);
 			ctx.globalCompositeOperation = 'lighter';
-			for (var b = 0; b < bands.length; b++) {
-				var mid = (bands[b][0] + bands[b][1]) / 2, span = bands[b][1] - bands[b][0];
-				for (var r = 0; r < 4; r++) {
-					var flick = 0.6 + 0.4 * Math.sin(t * (0.9 + r * 0.3) + r * 2);
-					ctx.strokeStyle = 'rgba(' + (r % 2 ? '170,90,255' : '80,255,160') + ',' + 0.16 * k * flick + ')';
-					ctx.lineWidth = span * (0.16 - r * 0.025);
-					ctx.beginPath();
-					var stepX = Math.max(px(6), 40);
-					for (var x = data.x0; x <= data.x1; x += stepX) {
-						var z = mid + span * (0.22 * Math.sin(x / 900 + t * 0.18 + r * 1.7) + 0.08 * Math.sin(x / 260 - t * 0.5 + r));
-						if (x === data.x0) ctx.moveTo(x, z); else ctx.lineTo(x, z);
+			for (var bi = 0; bi < bands.length; bi++) {
+				var mid = (bands[bi][0] + bands[bi][1]) / 2, span = Math.max(240, bands[bi][1] - bands[bi][0]);
+				var tail = span * 0.42, edge = Math.max(px(2.5), span * 0.03), seed = bi * 37;
+				var box = screenBox(data.x0, mid - span, data.x1, mid + span * 0.5);
+				if (!box.visible) continue;
+				raster(ctx, box.x0, box.y0, box.x1, box.y1, step, function(x, z, out, o) {
+					var best = 0, high = 0;
+					for (var r = 0; r < 2; r++) {
+						var line = mid + span * (0.2 * Math.sin(x / 1400 + t * 0.05 + r * 2.3 + seed)
+							+ 0.06 * Math.sin(x / 420 - t * 0.17 + r * 1.1) + (r ? -0.16 : 0.04));
+						var u = z - line;                  // positive = south of the lower edge
+						var depth = tail * (r ? 0.7 : 1);
+						var f = u > 0 ? Math.exp(-(u * u) / (edge * edge)) : Math.exp(u / depth);
+						if (f < 0.02) continue;
+						var rays = Math.pow(noise(x / rayScale + t * (r ? -0.35 : 0.45) + seed, r * 31 + t * 0.04), 1.8);
+						var sweep = 0.6 + 0.4 * Math.sin(x / 600 - t * (0.6 + 0.2 * r) + r * 2);
+						var v = f * (0.25 + 0.95 * rays) * sweep * (r ? 0.65 : 1);
+						if (v > best) { best = v; high = u > 0 ? 0 : clamp(-u / depth, 0, 1); }
 					}
-					ctx.stroke();
-				}
+					if (best < 0.03) return;
+					var g = 1 - smooth(0.15, 0.85, high);       // 1 green at the edge, 0 violet high up
+					out[o] = 150 - 95 * g + 40 * (1 - high) * (1 - g);
+					out[o + 1] = 70 + 185 * g;
+					out[o + 2] = 255 - 95 * g;
+					out[o + 3] = 255 * Math.min(0.85, best * (0.35 + 0.65 * k));
+				}, step * 0.7);
 			}
 			ctx.globalCompositeOperation = 'source-over';
 		},
@@ -900,12 +917,6 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 			var pulse = 0.5 + 0.5 * Math.sin(t * 1.6);
 			ctx.fillStyle = 'rgba(150,60,210,' + (0.1 + 0.08 * pulse) + ')';
 			ctx.fillRect(x0, z0, x1 - x0, z1 - z0);
-			ctx.setLineDash([px(7), px(5)]);
-			ctx.lineDashOffset = -t * px(14);
-			ctx.strokeStyle = 'rgba(210,120,255,0.8)';
-			ctx.lineWidth = px(1.8);
-			ctx.strokeRect(x0, z0, x1 - x0, z1 - z0);
-			ctx.setLineDash([]);
 			var spores = list(st, 'spores');
 			while (spores.length < 60)
 				spores.push({ x: x0 + Math.random() * (x1 - x0), z: z0 + Math.random() * (z1 - z0), age: 0, life: 2 + Math.random() * 3,

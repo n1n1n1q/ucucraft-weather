@@ -245,4 +245,6 @@ Needs Dynmap with `type: ucucraftweather` under components (see the README).
 | 14.6 | With Event effects on, start each event with `/uw event start <key>`. | Eruption: amber warning pulse, then glow, lava bombs, lightning and an ash plume downwind. Tsunami: red dashed warning line, then crests moving landward. Earthquake: rings at each shock. Heat wave: shimmering rings. Cold snap: snowflakes. Sandstorm: swirling dust. Aurora (night, cold belt): green and violet ribbons along the belt. Eclipse: dim map and a shadow crossing west to east. Meteor shower: streaks. | |
 | 14.7 | Switch between the flat and surface maps, zoom and pan. | Layers stay aligned with the terrain on both projections; circles become the map's ellipses; streamlines restart after each move. | |
 | 14.8 | Switch to the Nether. | No layer and no legend (no data for that world). | |
+| 14.9 | Add the `ucucrafttheme` component and reload Dynmap. | UCUCraft badge top left with a Snow switch; frosted blue zoom, layer, location, clock and sidebar panels; tab titled "UCUCraft · Sundered Sea map". Snow falls over the map and stops when switched off, and stays off after a reload of the page. | |
+| 14.10 | With events running, look for outlines. | No circles or rectangles around events, cyclones or Blight; only their animations. The layer picker has no World events layer. | |
 

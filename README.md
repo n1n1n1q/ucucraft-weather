@@ -22,14 +22,14 @@ In cold belts, exposed coastal source water near players freezes at −3 °C and
 
 **Greenhouses** work with a flat glass or stained glass ceiling 2–6 blocks above the crop. Enclose a rectangular interior up to 11 × 11 with solid opaque blocks, glass, panes or closed doors from crop height to the roof. Run `/uw temp` inside at crop height to check the enclosure. Weather pulls the growth temperature 80% toward 22 °C. The separate Natural Resources plant rules still apply.
 
-**Dynmap** is optional. The World events marker layer shows event circles and remaining time, with a shared map rectangle for global notices. With the updated UCUCraftWorldEvents plugin, Blight uses its affected chunk bounds. Older versions supply a server-wide status. Regional weather (hidden by default) shows an outdoor sample per cell with its wind. The grid is capped at 20 × 20 cells per world. Change `dynmap.grid-spacing` (896 blocks), `dynmap.refresh-seconds` (10) or `dynmap.enabled` in config.yml and run `/uw reload`.
+**Dynmap** is optional. Events, cyclones and Blight appear as animations without outlines (below), and the hover readout names them with the time left. With the updated UCUCraftWorldEvents plugin, Blight uses its affected chunk bounds; older versions supply a server-wide status that shows in the readout. Regional weather (hidden by default) shades each cell with an outdoor sample and its wind. The grid is capped at 20 × 20 cells per world. Change `dynmap.grid-spacing` (896 blocks), `dynmap.refresh-seconds` (10) or `dynmap.enabled` in config.yml and run `/uw reload`.
 
 **Animated layers.** A map script adds four layers. Hover over any of them for the wind, fog, cyclone and events under the pointer.
 
 - **Wind** works like Windy. Wind speed is a colour field from blue (calm) through green and yellow to red and purple (gales). Calm air stays nearly clear so the terrain shows through. Tapered white streamlines drift downwind, longer, brighter and faster where the wind is stronger.
 - **Fog clouds** draws drifting cloud banks only where fog reaches `thresholds.fog` (45%), the level at which players get fog in game. Clouds take each fog profile's colour, blend between kinds, cast a soft shadow, and move with the local wind.
 - **Cyclones** (on by default) draws spiral cloud bands around a clear eye and a bright eyewall. The bands turn in the storm's direction and fade with its strength. Each cyclone has a dotted past track, a short forecast cone along its motion and a strength label. Between refreshes it keeps moving at its last speed.
-- **Event effects** (on by default) has one animation per event. Eruptions pulse amber in the warning, then glow and throw lava bombs, lightning and an ash plume that drifts downwind. A tsunami sends crests landward from the sea at the wave's real speed. An earthquake sends rings out at each shock, fading with the aftershocks. Heat waves shimmer, cold snaps snow, and sandstorms swirl dust along their wind. Auroras ripple green and violet along their belt. An eclipse dims the map while the moon's shadow crosses it. Meteor showers streak across the screen, and a Blight rectangle pulses with spores. The plugin samples wind and weather fog every `dynmap.field.spacing` blocks (80) across the weather bounds. It spreads the work over a few milliseconds per tick and writes `ucucraft/weather_<world>.json` into Dynmap's web folder every `dynmap.field.refresh-seconds` (15). It also installs `js/ucucraftweather.js` there. Add the script to `plugins/dynmap/configuration.txt` under `components:` and run `/dynmap reload`:
+- **Event effects** (on by default) has one animation per event. Eruptions pulse amber in the warning, then glow and throw lava bombs, lightning and an ash plume that drifts downwind. A tsunami sends crests landward from the sea at the wave's real speed. An earthquake sends rings out at each shock, fading with the aftershocks. Heat waves shimmer, cold snaps snow, and sandstorms swirl dust along their wind. Auroras hang as curtains along their belt: a bright green lower edge, rays that shimmer and slide, fading poleward into violet. An eclipse dims the map while the moon's shadow crosses it. Meteor showers streak across the screen, and a Blight rectangle pulses with spores. The plugin samples wind and weather fog every `dynmap.field.spacing` blocks (80) across the weather bounds. It spreads the work over a few milliseconds per tick and writes `ucucraft/weather_<world>.json` into Dynmap's web folder every `dynmap.field.refresh-seconds` (15). It also installs `js/ucucraftweather.js` there. Add the script to `plugins/dynmap/configuration.txt` under `components:` and run `/dynmap reload`:
 
 ```yaml
   - class: org.dynmap.ClientComponent
@@ -40,7 +40,17 @@ In cold belts, exposed coastal source water near players freezes at −3 °C and
     show-events: true
 ```
 
-Optional keys are `refresh` (seconds), `opacity` (wind colour, 0.55), `fog-opacity` (0.85) and `particles` (density, 1). Set `dynmap.web-dir` when Dynmap's web files are not in `plugins/dynmap/<webpath>`. `dynmap.field.smoothing` (3) softens hard edges such as a region's windy day. Players still meet those edges in game.
+**UCUCraft theme.** The plugin also installs `js/ucucrafttheme.js`, a winter look for the whole map page: a UCUCraft title badge, frosted ice-blue panels for every control and the sidebar, a night-blue backdrop, the tab title and icon, and light snowfall with an on/off switch (remembered per visitor, off for visitors who ask for reduced motion). Enable it with another component:
+
+```yaml
+  - class: org.dynmap.ClientComponent
+    type: ucucrafttheme
+    title: UCUCraft
+    subtitle: Sundered Sea
+    snow: true
+```
+
+Weather layer keys: `refresh` (seconds), `opacity` (wind colour, 0.55), `fog-opacity` (0.85) and `particles` (density, 1). Set `dynmap.web-dir` when Dynmap's web files are not in `plugins/dynmap/<webpath>`. `dynmap.field.smoothing` (3) softens hard edges such as a region's windy day. Players still meet those edges in game.
 
 **One weather state for everyone.** Weather systems, daily outlooks, fog and events run across the whole map whether or not anyone is there. The map, the Wind and Fog layers and each player see the same state. Natural starts choose a place from the climate map: earthquakes anywhere on land, sandstorms in their regions, heat waves and cold snaps in their belts, tsunamis on low coasts, and eruptions at any volcano. A volcano whose crater no one has loaded needs the lake surveyed by an earlier eruption (`lower`/`upper` in data.yml). Its lake then fills from existing chunks loaded in the background, without generating new ones. Auroras roll once a night. Block changes, mobs, sounds and visuals happen only in loaded chunks and for players in range. A player who walks into a running event gets its announcement. Biome haze (pale gardens, swamps, snowy peaks) and the underground cut-off are added per player because they belong to the place rather than the weather. Biome-keyed schedules and sandstorm biomes can only be checked in loaded chunks, so they still start around players.
 

@@ -10,7 +10,10 @@ import org.bukkit.Location;
 import org.dynmap.DynmapAPI;
 import org.dynmap.markers.*;
 
-/** Main-thread, nonpersistent map layers. Marker IDs survive refreshes so existing shapes can move. */
+/**
+ * Main-thread, nonpersistent Regional weather layer. Marker IDs survive refreshes. Events,
+ * cyclones and Blight are drawn by the map script instead, as animations without outlines.
+ */
 public final class DynmapOverlay implements Runnable {
     private final WeatherPlugin plugin;
     private final WeatherService service;
@@ -18,12 +21,13 @@ public final class DynmapOverlay implements Runnable {
     private final Map<String, MarkerSet> layers = new HashMap<>();
     private final Set<String> live = new HashSet<>();
     private boolean failed;
-    private final WorldEventsBridge bridge;
+    /** Marker sets older versions made; removed once so a /reload leaves no outlines behind. */
+    private static final List<String> RETIRED = List.of("ucucraft.weather.events", "ucucraft.weather.winds");
+    private boolean retired;
 
     public DynmapOverlay(WeatherPlugin plugin) {
         this.plugin = plugin;
         service = plugin.service();
-        bridge = new WorldEventsBridge(plugin);
         spacing = Math.max(128, plugin.getConfig().getInt("dynmap.grid-spacing", 896));
     }
 
@@ -44,12 +48,17 @@ public final class DynmapOverlay implements Runnable {
             if (!(provider instanceof DynmapAPI dynmap) || !provider.isEnabled()) { layers.clear(); return; }
             var api = dynmap.getMarkerAPI();
             if (api == null) return;
-            var events = layer(api, "events", "World events", false);
+            if (!retired) {
+                retired = true;
+                for (String id : RETIRED) {
+                    var old = api.getMarkerSet(id);
+                    if (old != null) old.deleteMarkerSet();
+                }
+            }
             var weather = layer(api, "conditions", "Regional weather", true);
-            if (events == null || weather == null) return;
+            if (weather == null) return;
             live.clear();
-            var external = worldEvents();
-            for (var w : service.worlds()) render(w, events, weather, external);
+            for (var w : service.worlds()) render(w, weather);
             for (var layer : layers.values()) {
                 prune(layer.getCircleMarkers());
                 prune(layer.getAreaMarkers());
@@ -75,29 +84,9 @@ public final class DynmapOverlay implements Runnable {
         layers.clear();
     }
 
-    private List<WorldEventsBridge.Running> worldEvents() {
-        return bridge.running();
-    }
-
-    private void render(WorldWeather w, MarkerSet events, MarkerSet weather, List<WorldEventsBridge.Running> external) {
+    private void render(WorldWeather w, MarkerSet weather) {
         String world = w.world.getName(), prefix = w.world.getUID() + "_";
         var bounds = service.settings().bounds(world);
-        var global = new ArrayList<String>();
-        int index = 0;
-        for (var event : external) {
-            if (event.low() == null) global.add("Server event · " + event.label());
-            else if (event.low().getWorld() == w.world)
-                box(events, prefix + "worldevent_" + index++, event.label() + " · area bounds", world,
-                    event.low().getX(), event.low().getZ(), event.high().getX(), event.high().getZ(), 0xd178ff, 0.08);
-        }
-        for (var e : service.events().active(w.world)) {
-            String label = e.key().replace('_', ' ') + " · " + (e.remainingTicks() + 19) / 20 + "s";
-            if (e.center == null) global.add(label);
-            else circle(events, prefix + "event_" + index++, label, world, e.center.getX(), e.center.getZ(), e.radius, 0xff6036);
-        }
-        if (!global.isEmpty()) box(events, prefix + "global", String.join(" / ", global), world,
-            bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ(), 0xffae36, 0.02);
-
         double dx = bounds.maxX() - bounds.minX(), dz = bounds.maxZ() - bounds.minZ();
         double step = Math.max(spacing, Math.max(dx, dz) / 20);
         int nx = (int)Math.ceil(dx / step), nz = (int)Math.ceil(dz / step);
@@ -128,28 +117,15 @@ public final class DynmapOverlay implements Runnable {
         }
     }
 
-    private void circle(MarkerSet layer, String id, String label, String world, double x, double z, double r, int color) {
-        live.add(id);
-        var marker = layer.findCircleMarker(id);
-        if (marker == null) marker = layer.createCircleMarker(id, label, false, world, x, 64, z, r, r, false);
-        if (marker == null) return;
-        marker.setCenter(world, x, 64, z);
-        marker.setRadius(r, r);
-        marker.setLabel(label);
-        marker.setLineStyle(1, 0.55, color);
-        marker.setFillStyle(0.04, color);
-    }
-
     private void box(MarkerSet layer, String id, String label, String world, double x0, double z0, double x1, double z1,
                      int color, double opacity) {
         live.add(id);
         var marker = layer.findAreaMarker(id);
         double[] xs = {x0, x1, x1, x0}, zs = {z0, z0, z1, z1};
         if (marker == null) marker = layer.createAreaMarker(id, label, false, world, xs, zs, false);
-        else if (id.contains("_worldevent_")) marker.setCornerLocations(xs, zs);
         if (marker == null) return;
         marker.setLabel(label);
-        marker.setLineStyle(1, opacity, color);
+        marker.setLineStyle(0, 0, color);
         marker.setFillStyle(opacity, color);
     }
 }

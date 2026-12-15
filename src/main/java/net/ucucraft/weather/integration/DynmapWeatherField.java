@@ -24,6 +24,8 @@ import org.bukkit.plugin.Plugin;
  */
 public final class DynmapWeatherField implements Runnable {
     public static final String COMPONENT = "ucucraftweather";
+    /** Server look for the whole map page: title badge, frosted panels, seasonal snowfall. */
+    public static final String THEME = "ucucrafttheme";
     private static final long BUDGET_NANOS = 3_000_000;
 
     private final WeatherPlugin plugin;
@@ -98,26 +100,34 @@ public final class DynmapWeatherField implements Runnable {
     }
 
     private void installScript(Plugin dynmap) {
-        try (InputStream in = plugin.getResource("dynmap/" + COMPONENT + ".js")) {
-            if (in == null) throw new IOException("script missing from the plugin jar");
-            byte[] script = in.readAllBytes();
-            Path target = web.resolve("js").resolve(COMPONENT + ".js");
-            if (!Files.exists(target) || !Arrays.equals(Files.readAllBytes(target), script)) {
-                Files.createDirectories(target.getParent());
-                Files.write(target, script);
+        for (String component : List.of(COMPONENT, THEME)) {
+            try (InputStream in = plugin.getResource("dynmap/" + component + ".js")) {
+                if (in == null) throw new IOException("script missing from the plugin jar");
+                byte[] script = in.readAllBytes();
+                Path target = web.resolve("js").resolve(component + ".js");
+                if (!Files.exists(target) || !Arrays.equals(Files.readAllBytes(target), script)) {
+                    Files.createDirectories(target.getParent());
+                    Files.write(target, script);
+                }
+            } catch (IOException ex) {
+                plugin.getLogger().warning("Could not install the Dynmap script " + component + ".js: " + ex);
             }
-            Files.createDirectories(web.resolve("ucucraft"));
-        } catch (IOException ex) {
-            plugin.getLogger().warning("Could not install the Dynmap weather layer script: " + ex);
         }
         try {
+            Files.createDirectories(web.resolve("ucucraft"));
             String config = Files.readString(dynmap.getDataFolder().toPath().resolve("configuration.txt"));
-            if (!Pattern.compile("(?m)^\\s*-?\\s*type:\\s*\"?" + COMPONENT + "\\b").matcher(config).find())
+            if (!listed(config, COMPONENT))
                 plugin.getLogger().info("Wind and fog map layers: add '- class: org.dynmap.ClientComponent' with 'type: "
                     + COMPONENT + "' under components in plugins/dynmap/configuration.txt, then run /dynmap reload.");
+            if (!listed(config, THEME))
+                plugin.getLogger().info("UCUCraft map theme (optional): add a ClientComponent with 'type: " + THEME + "' the same way.");
         } catch (IOException ignored) {
             // Checked again on the next reload.
         }
+    }
+
+    private static boolean listed(String config, String component) {
+        return Pattern.compile("(?m)^\\s*-?\\s*type:\\s*\"?" + component + "\\b").matcher(config).find();
     }
 
     /** File name of a world's data, matched by the script. */
@@ -254,11 +264,13 @@ public final class DynmapWeatherField implements Runnable {
             events.add(m);
         }
         for (var running : bridge.running()) {
-            if (running.low() == null || running.low().getWorld() != w.world) continue;
+            // Without bounds (older UCUCraftWorldEvents) the event is server-wide: a label in the hover readout only.
+            if (running.low() != null && running.low().getWorld() != w.world) continue;
             var m = new LinkedHashMap<String, Object>();
             m.put("key", "worldevent:" + running.id());
             m.put("label", running.label());
-            m.put("box", new double[]{running.low().getX(), running.low().getZ(), running.high().getX(), running.high().getZ()});
+            if (running.low() != null)
+                m.put("box", new double[]{running.low().getX(), running.low().getZ(), running.high().getX(), running.high().getZ()});
             m.put("strength", 1.0);
             events.add(m);
         }
