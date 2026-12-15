@@ -22,7 +22,20 @@ In cold belts, exposed coastal source water near players freezes at −3 °C and
 
 **Greenhouses** work with a flat glass or stained glass ceiling 2–6 blocks above the crop. Enclose a rectangular interior up to 11 × 11 with solid opaque blocks, glass, panes or closed doors from crop height to the roof. Run `/uw temp` inside at crop height to check the enclosure. Weather pulls the growth temperature 80% toward 22 °C. The separate Natural Resources plant rules still apply.
 
-**Dynmap** is optional. The World events layer shows event circles and remaining time, with a shared map rectangle for global notices. With the updated UCUCraftWorldEvents plugin, Blight uses its affected chunk bounds. Older versions supply a server-wide status. Enable Wind and cyclones or Regional weather in the layer picker. Arrows point downwind, rings show cyclone extent and eye, and weather cells show an outdoor sample at their centre. Unloaded terrain uses the climate raster or fallback belt. The grid is capped at 20 × 20 cells per world. Change `dynmap.grid-spacing` (896 blocks), `dynmap.refresh-seconds` (10) or `dynmap.enabled` in config.yml and run `/uw reload`.
+**Dynmap** is optional. The World events layer shows event circles and remaining time, with a shared map rectangle for global notices. With the updated UCUCraftWorldEvents plugin, Blight uses its affected chunk bounds. Older versions supply a server-wide status. The Cyclones layer shows each cyclone's extent, eye and travel. Regional weather (hidden by default) shows an outdoor sample per cell with its wind. The grid is capped at 20 × 20 cells per world. Change `dynmap.grid-spacing` (896 blocks), `dynmap.refresh-seconds` (10) or `dynmap.enabled` in config.yml and run `/uw reload`.
+
+**Wind and Fog layers.** These work like Windy: wind speed as a colour field, from blue for calm through green and yellow to red and purple for gales, with white streamlines that drift downwind. Fog shades the map in each fog profile's colour by density. Hover for the wind and fog under the pointer. The plugin samples wind and weather fog every `dynmap.field.spacing` blocks (80) across the weather bounds. It spreads the work over a few milliseconds per tick and writes `ucucraft/weather_<world>.json` into Dynmap's web folder every `dynmap.field.refresh-seconds` (15). It also installs `js/ucucraftweather.js` there. Add the script to `plugins/dynmap/configuration.txt` under `components:` and run `/dynmap reload`:
+
+```yaml
+  - class: org.dynmap.ClientComponent
+    type: ucucraftweather
+    show-wind: false   # true turns the layer on when the map opens
+    show-fog: false
+```
+
+Optional keys are `refresh` (seconds), `opacity` (wind colour, 0.62), `fog-opacity` (0.8) and `particles` (density, 1). Set `dynmap.web-dir` when Dynmap's web files are not in `plugins/dynmap/<webpath>`. `dynmap.field.smoothing` (3) softens hard edges such as a region's windy day. Players still meet those edges in game.
+
+**One weather state for everyone.** Weather systems, daily outlooks, fog and events run across the whole map whether or not anyone is there. The map, the Wind and Fog layers and each player see the same state. Natural starts choose a place from the climate map: earthquakes anywhere on land, sandstorms in their regions, heat waves and cold snaps in their belts, tsunamis on low coasts, and eruptions at any volcano. A volcano whose crater no one has loaded needs the lake surveyed by an earlier eruption (`lower`/`upper` in data.yml). Its lake then fills from existing chunks loaded in the background, without generating new ones. Auroras roll once a night. Block changes, mobs, sounds and visuals happen only in loaded chunks and for players in range. A player who walks into a running event gets its announcement. Biome haze (pale gardens, swamps, snowy peaks) and the underground cut-off are added per player because they belong to the place rather than the weather. Biome-keyed schedules and sandstorm biomes can only be checked in loaded chunks, so they still start around players.
 
 ### Scheduling by biome and landmass
 

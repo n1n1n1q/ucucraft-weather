@@ -36,6 +36,9 @@ public final class Sandstorm extends ActiveEvent {
 
         @Override
         public Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random) {
+            var at = randomColumn(service, world, random, 48, l -> suitableAt(service, world, l));
+            if (at != null) return new Target(at);
+            // Biome-only matches are known in loaded chunks: try where players are.
             var players = new ArrayList<>(world.world.getPlayers());
             Collections.shuffle(players, new Random(random.nextLong()));
             for (Player p : players) {
@@ -50,7 +53,7 @@ public final class Sandstorm extends ActiveEvent {
             if (regions.isEmpty() && biomes.isEmpty()) return true;
             String region = service.climate().at(world.world, at.getBlockX(), at.getBlockY(), at.getBlockZ()).region();
             return (region != null && regions.contains(region))
-                || biomes.contains(world.world.getBiome(at.getBlockX(), at.getBlockY(), at.getBlockZ()).getKey().toString());
+                || biomes.contains(Objects.requireNonNullElse(loadedBiome(at), ""));
         }
 
         @Override

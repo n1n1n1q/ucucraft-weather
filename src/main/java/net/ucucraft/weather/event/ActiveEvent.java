@@ -26,6 +26,8 @@ public abstract class ActiveEvent {
     protected long age;
     RegionalSchedule schedule;
     private long lastLoop = Long.MIN_VALUE;
+    /** Players told about this event; others are told when they come within reach. */
+    private final java.util.Set<java.util.UUID> told = new java.util.HashSet<>();
 
     protected ActiveEvent(EventType type, WeatherService service, WorldWeather weather, Location center, double radius,
                           long durationTicks) {
@@ -58,12 +60,15 @@ public abstract class ActiveEvent {
     public void start() {
         for (Player p : audience()) {
             type.announce(p);
+            told.add(p.getUniqueId());
             if (type.startSound != null) type.startSound.play(p, soundSource(p), pack(p));
         }
     }
 
     public final void tick(int ticks) {
         age += ticks;
+        // Events run whether or not anyone is near; announce to those who arrive later.
+        if (age % 20 < ticks) for (Player p : audience()) if (told.add(p.getUniqueId())) type.announce(p);
         if (type.loopSound != null && type.loopSound.intervalMillis() > 0) {
             long now = System.currentTimeMillis();
             if (lastLoop == Long.MIN_VALUE || now - lastLoop >= type.loopSound.intervalMillis()) {

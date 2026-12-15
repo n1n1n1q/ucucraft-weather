@@ -96,13 +96,8 @@ public final class VolcanicEruption extends ActiveEvent {
 
         @Override
         public Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random) {
-            var options = new ArrayList<DataStore.Volcano>();
-            for (DataStore.Volcano v : volcanoes(service, world.world.getName()))
-                for (Player p : world.world.getPlayers())
-                    if (Math.hypot(p.getLocation().getX() - v.x(), p.getLocation().getZ() - v.z()) <= trigger) {
-                        options.add(v);
-                        break;
-                    }
+            // Any volcano, visited or not: an unvisited crater erupts if an earlier eruption surveyed it.
+            var options = new ArrayList<>(volcanoes(service, world.world.getName()));
             while (!options.isEmpty()) {
                 var target = crater(service, world.world, options.remove(random.nextInt(options.size())));
                 if (target != null) return target;
@@ -146,7 +141,12 @@ public final class VolcanicEruption extends ActiveEvent {
         private static Target crater(WeatherService service, World w, DataStore.Volcano v) {
             int x = Objects.requireNonNullElse(v.lowerX(), v.x());
             int z = Objects.requireNonNullElse(v.lowerZ(), v.z());
-            if (!w.isChunkLoaded(x >> 4, z >> 4)) return null;
+            if (!w.isChunkLoaded(x >> 4, z >> 4)) {
+                // The saved survey stands in for the unloaded crater; its lava waits for the chunks to load.
+                if (v.lowerX() == null || v.lowerY() == null || v.lowerZ() == null || v.upperY() == null) return null;
+                if (v.upperY() <= v.lowerY() || v.upperY() >= w.getMaxHeight() || v.lowerY() < w.getMinHeight()) return null;
+                return new Target(new Location(w, v.x() + 0.5, v.upperY(), v.z() + 0.5), v);
+            }
             int y = v.lowerY() == null ? w.getHighestBlockYAt(x, z) : v.lowerY();
             if (y < w.getMinHeight() || y >= w.getMaxHeight()) return null;
             Block seed = service.fluids().lakeSeed(w.getBlockAt(x, y, z));

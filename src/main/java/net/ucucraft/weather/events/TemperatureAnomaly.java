@@ -36,14 +36,8 @@ public final class TemperatureAnomaly extends ActiveEvent {
 
         @Override
         public Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random) {
-            var players = new ArrayList<>(world.world.getPlayers());
-            Collections.shuffle(players, new Random(random.nextLong()));
-            for (Player p : players) {
-                Location l = p.getLocation();
-                Belt b = service.climate().at(world.world, l.getBlockX(), l.getBlockY(), l.getBlockZ()).belt();
-                if (belts.isEmpty() || belts.contains(b)) return new Target(l.clone());
-            }
-            return null;
+            var at = randomColumn(service, world, random, 32, l -> suitableAt(service, world, l));
+            return at == null ? null : new Target(at);
         }
 
         @Override

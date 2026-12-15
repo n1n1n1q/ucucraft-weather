@@ -61,16 +61,13 @@ public final class Tsunami extends ActiveEvent {
         }
 
         @Override
+        /** A low coast anywhere on the map. */
         public Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random) {
-            var players = new ArrayList<>(world.world.getPlayers());
-            Collections.shuffle(players, new Random(random.nextLong()));
-            int sea = world.world.getSeaLevel();
-            for (Player p : players) {
-                Location at = p.getLocation();
-                if (at.getBlockY() > sea + height || at.getBlockY() < sea - 8) continue;
-                if (seaward(service, world, at) != null) return new Target(at.clone());
-            }
-            return null;
+            var at = randomColumn(service, world, random, 96, l -> {
+                var local = service.climate().at(world.world, l.getBlockX(), l.getBlockY(), l.getBlockZ());
+                return !local.openSea() && suitableAt(service, world, l);
+            });
+            return at == null ? null : new Target(at);
         }
 
         @Override

@@ -61,14 +61,9 @@ public final class Aurora extends ActiveEvent {
         }
 
         @Override
+        /** Every night is a candidate; the lights cover the configured belts whoever is out to see them. */
         public Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random) {
-            if (!night(world)) return null;
-            for (Player p : world.world.getPlayers()) {
-                Location l = p.getLocation();
-                if (suitableAt(service, world, l))
-                    return new Target(null);
-            }
-            return null;
+            return night(world) ? new Target(null) : null;
         }
 
         @Override

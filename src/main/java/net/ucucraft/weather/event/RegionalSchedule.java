@@ -35,10 +35,11 @@ public record RegionalSchedule(String id, Set<String> biomes, Set<String> landma
             && (seasons.isEmpty() || seasons.contains(season));
     }
 
+    /** Biome rules can only be checked in loaded chunks; landmass and season rules apply anywhere. */
     boolean accepts(WorldWeather w, Location at, String season) {
-        int x = at.getBlockX(), z = at.getBlockZ();
-        if (!w.world.isChunkLoaded(x >> 4, z >> 4)) return false;
-        return accepts(w.world.getBiome(x, at.getBlockY(), z).getKey().toString(), w.landmass(x, z), season);
+        String biome = null;
+        if (!biomes.isEmpty() && (biome = EventType.loadedBiome(at)) == null) return false;
+        return accepts(biome, w.landmass(at.getBlockX(), at.getBlockZ()), season);
     }
 
     public String key(EventType type) { return type.key + "__" + id; }

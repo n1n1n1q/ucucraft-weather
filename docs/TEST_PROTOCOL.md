@@ -172,7 +172,7 @@ For each event: start with `/uw event start <key>` (forced, at your position or 
 | 10.10 | sandstorm | Start in a desert. | Thick orange sand fog closing in at a few blocks, with blowing dust (0.95), strong wind along the prevailing direction, Slowness for exposed players, wind sound every 6 s. `natural` refused outside listed regions or biomes. | |
 | 10.11 | aurora | Night, cold belt, start. | Stars brighten in a violet sky. 48 panels form two stationary arcs of mint and violet light at a nominal distance of 160 blocks. Decline the pack and check the translucent vanilla ribbons. Shimmering chimes every 9 s. Toward dawn it fades. `natural` refused in daytime or in warm belts. Preview: `/uw fog aurora 1`. | |
 | 10.12 | meteor_shower | Night, start. | Glowing meteors (~1.5/s) fly across your sky trailing sparks, with a faint whoosh. Set `impacts.chance-per-minute: 1`, reload, restart the event: watch for a large meteor falling 36–96 blocks away over about two seconds, bursts with a flash, smoke and a shockwave that pushes you back, drops nuggets or shards and leaves a glowing meteorite (a display) for a minute. Impacts excavate a crater. Watch from beside a second player and confirm the same high streak and impact position. | |
-| 10.13 | scheduler | Set `scheduler.chance-per-check: 1`, `min-gap: 10s`, `check-interval: 10s`, reload; wait with a player online. | Events start on their own (log line per start), at most `max-concurrent`, respecting cooldowns and time/belt conditions. Restore defaults. | |
+| 10.13 | scheduler | Set `scheduler.chance-per-check: 1`, `min-gap: 10s`, `check-interval: 10s`, reload; wait with **no player online**. | Events start on their own at map positions across the world (log line per start with coordinates), at most `max-concurrent`, respecting cooldowns and time/belt/region/coast conditions. Join and walk into one: its announcement appears on arrival. Restore defaults. | |
 | 10.14 | cooldowns | Stop an event, then `/uw event list`. | That event shows its cooldown; it does not start naturally until it passes. Cooldowns survive a restart. | |
 | 10.15 | Bukkit events | With a test plugin (or `/uw event start` and the console log): | `WeatherEventStartEvent` fires before start (cancel stops it: command says another plugin cancelled); `WeatherEventEndEvent` after the end; `SeasonChangeEvent` on season change. | |
 | 10.16 | reload during events | `/uw reload` with events running. | Events end cleanly (skies return, bombs, waves, curtains and plumes removed), cooldowns set. | |
@@ -230,3 +230,18 @@ For each event: start with `/uw event start <key>` (forced, at your position or 
 | Visit a cold beach in winter, then warm the coast above 2 °C. | Exposed still water freezes offshore, then plugin ice melts. Existing ice and player replacements survive. Check unload and restart. |
 | Sprint outside on slippery ground and in summer heat, then walk under cover. Set particle-density to 0 and back to 1. | Outdoor sprinting has momentum or extra exhaustion as appropriate. Seasonal accent particles toggle. |
 | Start a local event and a cyclone with Dynmap enabled. Start Blight on a dedicated test save. | Check the three layers, actual Blight bounds, arrows, cyclone eye and moving weather. End events and reload. Stale markers disappear, claims remain. Repeat startup without Dynmap. |
+
+## 14. Web map layers
+
+Needs Dynmap with `type: ucucraftweather` under components (see the README).
+
+| # | Step | Expected | ✓ |
+|---|------|----------|---|
+| 14.1 | Start the server; open the map; open the layer picker. | Wind and Fog are listed. `plugins/dynmap/web/ucucraft/weather_world.json` exists and is rewritten every 15 s. No tick spikes in `/spark tps` while it builds. | |
+| 14.2 | Turn on Wind. | A colour field with a legend (Wind %), and white streamlines moving downwind. Calm bands lie between belts with opposite winds; cyclones swirl. | |
+| 14.3 | Hover over a cell, then stand there and run `/uw info`. | The map's wind % and direction match the in-game reading (within smoothing). | |
+| 14.4 | `/uw system spawn cyclone 600 1` and wait for the next refresh. | A swirl with a calm eye appears on Wind; the Cyclones ring matches it. | |
+| 14.5 | Turn on Fog; `/uw event start volcanic_eruption` at Pyre. | Dark ash fog around the volcano; pale sea mist offshore; grey rain mist under showers. Fog colour blends between kinds. | |
+| 14.6 | Switch between the flat and surface maps, zoom and pan. | Layers stay aligned with the terrain on both projections; streamlines restart after each move. | |
+| 14.7 | Switch to the Nether. | No layer and no legend (no data for that world). | |
+

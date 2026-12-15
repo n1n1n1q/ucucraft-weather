@@ -241,3 +241,13 @@ dynmap:
   enabled: true
   refresh-seconds: 10
   grid-spacing: 896
+  # Windy-style Wind and Fog layers (animated streamlines over a wind-speed colour field).
+  # Needs '- class: org.dynmap.ClientComponent' with 'type: ucucraftweather' under components in
+  # plugins/dynmap/configuration.txt; the plugin installs the script into Dynmap's web folder.
+  field:
+    enabled: true
+    spacing: 80            # blocks between samples
+    refresh-seconds: 15
+    smoothing: 3           # 3x3 blur passes over the samples
+  # Dynmap's web folder when it is not plugins/dynmap/<webpath>.
+  web-dir: ""

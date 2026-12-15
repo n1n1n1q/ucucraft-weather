@@ -10,6 +10,7 @@ import net.ucucraft.weather.util.Specs.EffectSpec;
 import net.ucucraft.weather.util.Specs.SoundSpec;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 
@@ -48,6 +49,35 @@ public abstract class EventType {
         this.message = config.getString("announce.message", "");
         this.title = config.getString("announce.title", "");
         this.subtitle = config.getString("announce.subtitle", "");
+    }
+
+    /**
+     * A random open-sky location inside the world's weather bounds that passes the test, or null
+     * after the given number of tries. Natural starts use it so events happen across the whole map,
+     * not only where players stand. Never loads chunks: with the Natural Resources map the height
+     * comes from the map, otherwise from loaded terrain or sea level.
+     */
+    public static Location randomColumn(WeatherService service, WorldWeather world, RandomGenerator random, int tries,
+                                        java.util.function.Predicate<Location> accept) {
+        var bounds = service.settings().bounds(world.world.getName());
+        World w = world.world;
+        for (int i = 0; i < tries; i++) {
+            int x = (int) Math.floor(random.nextDouble(bounds.minX(), bounds.maxX()));
+            int z = (int) Math.floor(random.nextDouble(bounds.minZ(), bounds.maxZ()));
+            var local = service.climate().at(w, x, w.getSeaLevel(), z);
+            int y = local.mapped() ? Math.max(local.surfaceY() + 1, w.getSeaLevel())
+                : w.isChunkLoaded(x >> 4, z >> 4) ? w.getHighestBlockYAt(x, z) + 1 : w.getSeaLevel() + 1;
+            var at = new Location(w, x + 0.5, Math.clamp(y, w.getMinHeight(), w.getMaxHeight() - 1), z + 0.5);
+            if (accept.test(at)) return at;
+        }
+        return null;
+    }
+
+    /** The biome key at a location if its chunk is loaded, else null (an unloaded chunk's biome is unknown). */
+    public static String loadedBiome(Location at) {
+        World w = at.getWorld();
+        if (w == null || !w.isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)) return null;
+        return w.getBiome(at.getBlockX(), at.getBlockY(), at.getBlockZ()).getKey().toString();
     }
 
     /** Target for a natural start now, or null if the event cannot start. */

@@ -33,9 +33,11 @@ public final class Earthquake extends ActiveEvent {
             impulse = Math.clamp(config.getDouble("impulse", 0.32), 0, 1);
         }
         @Override public double radius() { return reach; }
+        /** Anywhere on land across the map, with or without players nearby. */
         @Override public Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random) {
-            var players = world.world.getPlayers();
-            return players.isEmpty() ? null : new Target(players.get(random.nextInt(players.size())).getLocation());
+            var at = randomColumn(service, world, random, 32,
+                l -> !service.climate().at(world.world, l.getBlockX(), l.getBlockY(), l.getBlockZ()).openSea());
+            return at == null ? null : new Target(at);
         }
         @Override public ActiveEvent create(WeatherService service, WorldWeather world, Target target, long durationTicks) {
             return new Earthquake(this, service, world, target.center(), durationTicks);

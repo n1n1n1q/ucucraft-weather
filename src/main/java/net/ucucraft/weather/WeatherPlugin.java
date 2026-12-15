@@ -124,6 +124,11 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
                 clearMap = overlay::clear;
                 long interval = 20L * Math.clamp(getConfig().getInt("dynmap.refresh-seconds", 10), 3, 300);
                 tasks.add(scheduler.runTaskTimer(this, overlay, 20, interval));
+                if (getConfig().getBoolean("dynmap.field.enabled", true)) {
+                    var field = net.ucucraft.weather.integration.DynmapWeatherField.create(this,
+                        getServer().getPluginManager().getPlugin("dynmap"));
+                    if (field != null) tasks.add(scheduler.runTaskTimer(this, field, 40, 1));
+                }
             } catch (LinkageError ex) {
                 getLogger().warning("Dynmap API unavailable: " + ex);
             }

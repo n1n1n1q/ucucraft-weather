@@ -43,7 +43,7 @@ public final class DynmapOverlay implements Runnable {
             var api = dynmap.getMarkerAPI();
             if (api == null) return;
             var events = layer(api, "events", "World events", false);
-            var winds = layer(api, "winds", "Wind and cyclones", true);
+            var winds = layer(api, "winds", "Cyclones", false);
             var weather = layer(api, "conditions", "Regional weather", true);
             if (events == null || winds == null || weather == null) return;
             live.clear();
@@ -160,9 +160,8 @@ public final class DynmapOverlay implements Runnable {
                 case WINDY -> 0x42c6bd;
                 default -> snap.felt() < 0 ? 0x87dfff : snap.felt() > 30 ? 0xf1783a : 0xffd968;
             };
-            box(weather, id + "_sky", label, world, x0, z0, x1, z1, color, 0.24);
-            arrow(winds, id + "_wind", "Wind toward " + Vec.compass(wind.heading()) + " · " + Math.round(100 * wind.length()) + "%",
-                world, x, z, wind, Math.min(dx / nx, dz / nz) * Math.min(0.43, 0.15 + wind.length() * 0.23));
+            box(weather, id + "_sky", label + " · wind toward " + Vec.compass(wind.heading()) + " "
+                + Math.round(100 * wind.length()) + "%", world, x0, z0, x1, z1, color, 0.24);
         }
     }
 

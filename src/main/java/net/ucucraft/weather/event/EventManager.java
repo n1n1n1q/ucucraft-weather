@@ -27,6 +27,8 @@ import org.bukkit.event.entity.EntityChangeBlockEvent;
 public final class EventManager implements Listener {
     /** Server ticks between event updates. */
     public static final int TICK = 5;
+    /** Random map columns tried per regional rule and check. */
+    static final int REGIONAL_TRIES = 24;
 
     private final WeatherService service;
     private final Logger log;
@@ -111,14 +113,25 @@ public final class EventManager implements Listener {
         long now = System.currentTimeMillis();
         if (schedulerEnabled && now >= nextRegional) {
             nextRegional = now + 1000;
-            for (WorldWeather w : service.worlds()) regional(w, now);
+            for (WorldWeather w : service.worlds()) guarded("regional schedules", () -> regional(w, now));
         }
         if (schedulerEnabled && now >= nextCheck) {
             nextCheck = now + checkInterval;
             for (WorldWeather w : service.worlds()) {
-                maybeAurora(w, now);
-                maybeStart(w, now);
+                guarded("aurora", () -> maybeAurora(w, now));
+                guarded("natural events", () -> maybeStart(w, now));
             }
+        }
+    }
+
+    private final Set<String> warned = new HashSet<>();
+
+    /** A failing start check is logged once and must not stop running events or other checks. */
+    private void guarded(String what, Runnable check) {
+        try {
+            check.run();
+        } catch (RuntimeException ex) {
+            if (warned.add(what + ex)) log.warning("Event scheduler (" + what + ") failed: " + ex);
         }
     }
 
@@ -126,8 +139,7 @@ public final class EventManager implements Listener {
 
     private void regional(WorldWeather w, long now) {
         String world = w.world.getName();
-        if (w.world.getPlayers().isEmpty() || active(w.world).size() >= maxConcurrent
-                || now - service.data().lastEventEnd(world) < minGap) return;
+        if (active(w.world).size() >= maxConcurrent || now - service.data().lastEventEnd(world) < minGap) return;
         var rolls = new ArrayList<Roll>();
         for (EventType t : types.values()) {
             if (!t.enabled || running(w.world, t.key)) continue;
@@ -153,11 +165,19 @@ public final class EventManager implements Listener {
         }
     }
 
+    /** Global sampling across the map; biome rules also try players' loaded surroundings. */
     private EventType.Target regionalTarget(WorldWeather w, EventType type, RegionalSchedule rule, String season) {
-        var players = new ArrayList<>(w.world.getPlayers());
-        Collections.shuffle(players);
-        for (var player : players) {
-            Location at = player.getLocation();
+        var random = ThreadLocalRandom.current();
+        var candidates = new ArrayList<Location>();
+        Location sampled = EventType.randomColumn(service, w, random, REGIONAL_TRIES,
+            at -> rule.accepts(w, at, season) && type.suitableAt(service, w, at));
+        if (sampled != null) candidates.add(sampled);
+        if (!rule.biomes().isEmpty()) {
+            var players = new ArrayList<>(w.world.getPlayers());
+            Collections.shuffle(players);
+            for (var player : players) candidates.add(player.getLocation());
+        }
+        for (Location at : candidates) {
             if (!rule.accepts(w, at, season) || !type.suitableAt(service, w, at)) continue;
             if (type instanceof VolcanicEruption.Type volcano) {
                 var target = volcano.nearbyTarget(service, w, at);
@@ -167,7 +187,7 @@ public final class EventManager implements Listener {
         return null;
     }
 
-    /** One roll when the first eligible viewer is present. A quiet sky doesn't delay other events. */
+    /** One roll per night, whether or not anyone is out to see it. A quiet sky doesn't delay other events. */
     private void maybeAurora(WorldWeather w, long now) {
         if (!(type("aurora") instanceof Aurora.Type aurora) || !aurora.enabled || !aurora.schedules.isEmpty() || !Aurora.Type.night(w)
                 || active(w.world).size() >= maxConcurrent || running(w.world, aurora.key)) return;
@@ -184,7 +204,7 @@ public final class EventManager implements Listener {
 
     private void maybeStart(WorldWeather w, long now) {
         var random = ThreadLocalRandom.current();
-        if (w.world.getPlayers().isEmpty() || active(w.world).size() >= maxConcurrent) return;
+        if (active(w.world).size() >= maxConcurrent) return;
         if (now - service.data().lastEventEnd(w.world.getName()) < minGap) return;
         if (random.nextDouble() >= chance) return;
         Season season = w.date(service.settings().calendar).season();
