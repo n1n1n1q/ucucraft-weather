@@ -450,6 +450,10 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 		return COMPASS[Math.round(heading / 45) % 8];
 	}
 
+	function cycloneLabel(c) {
+		return c.strength < 0.05 ? 'Cyclone, dying out' : 'Cyclone ' + Math.round(c.strength * 100) + '%';
+	}
+
 	/** Where a cyclone is now: the sampled position moved on by its velocity. */
 	function cyclonePos(c) {
 		var sim = elapsed() * data.timescale;
@@ -510,7 +514,7 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 		ctx.fillStyle = 'rgba(255,255,255,0.92)';
 		ctx.shadowColor = 'rgba(0,0,0,0.6)';
 		ctx.shadowBlur = 3;
-		ctx.fillText('Cyclone ' + Math.round(c.strength * 100) + '%', p[0], p[1]);
+		ctx.fillText(cycloneLabel(c), p[0], p[1]);
 		ctx.shadowBlur = 0;
 	}
 
@@ -539,7 +543,8 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 		var horizon = Math.min(left, 300 * data.timescale), reach = Math.min(speed * horizon, R * 2.5);
 		if (reach < R * 0.1) return;
 		var ux = c.vx / speed, uz = c.vz / speed, nx = -uz, nz = ux;
-		var w0 = R * 0.12, w1 = R * 0.45;
+		// The cone widens with distance, so a slow storm gets a short narrow cone rather than a fan.
+		var w0 = R * 0.08, w1 = Math.min(R * 0.45, w0 + reach * 0.35);
 		var ex = cx + ux * reach, ez = cz + uz * reach;
 		ctx.fillStyle = 'rgba(255,255,255,0.06)';
 		ctx.beginPath();
@@ -1082,7 +1087,7 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 		}
 		data.cyclones.forEach(function(c) {
 			var p = cyclonePos(c), d = Math.hypot(x - p[0], z - p[1]);
-			if (d < c.r) parts.push('Cyclone ' + Math.round(c.strength * 100) + '%, moving ' + compass(c.vx, c.vz)
+			if (d < c.r) parts.push(cycloneLabel(c) + ', moving ' + compass(c.vx, c.vz)
 				+ ', eye ' + Math.round(d) + ' blocks away');
 		});
 		data.events.forEach(function(ev) {
