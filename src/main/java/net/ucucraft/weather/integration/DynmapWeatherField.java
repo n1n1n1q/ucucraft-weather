@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 import net.ucucraft.weather.WeatherPlugin;
 import net.ucucraft.weather.WeatherService;
 import net.ucucraft.weather.model.FieldGrid;
+import net.ucucraft.weather.util.Json;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.plugin.Plugin;
 
@@ -32,6 +33,10 @@ public final class DynmapWeatherField implements Runnable {
     private final long refreshMillis;
     private final int smoothing;
     private final Map<String, double[]> coasts = new HashMap<>();
+    /** Recent cyclone positions by world and system, one point per refresh. */
+    private final Map<String, ArrayDeque<double[]>> tracks = new HashMap<>();
+    private static final int TRACK_POINTS = 48;
+    private final WorldEventsBridge bridge;
 
     private Build build;
     private final Deque<String> queue = new ArrayDeque<>();
@@ -57,6 +62,7 @@ public final class DynmapWeatherField implements Runnable {
         this.plugin = plugin;
         this.service = plugin.service();
         this.web = web;
+        this.bridge = new WorldEventsBridge(plugin);
         var config = plugin.getConfig();
         spacing = Math.clamp(config.getDouble("dynmap.field.spacing", 80), 16, 1024);
         refreshMillis = 1000L * Math.clamp(config.getInt("dynmap.field.refresh-seconds", 15), 5, 600);
@@ -185,9 +191,97 @@ public final class DynmapWeatherField implements Runnable {
         build = null;
         done.grid.smooth(smoothing);
         String world = done.weather.world.getName();
-        String json = done.grid.toJson(world, System.currentTimeMillis(), service.settings().thresholds.windy(), palette(done.kinds));
+        String json = done.grid.toJson(world, System.currentTimeMillis(), service.settings().thresholds.windy(),
+            palette(done.kinds), extras(done));
         Path target = web.resolve("ucucraft").resolve(fileName(world));
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> write(target, json));
+    }
+
+    /** Cyclones with their recent track, events with what their animation needs, and timing. */
+    private String extras(Build done) {
+        var w = done.weather;
+        var grid = done.grid;
+        String world = w.world.getName();
+        var out = new StringBuilder();
+        out.append(",\"fogThreshold\":").append(Json.write(service.settings().thresholds.fog()));
+        out.append(",\"timescale\":").append(Json.write(service.timescale()));
+
+        var cyclones = new ArrayList<Map<String, Object>>();
+        var alive = new HashSet<String>();
+        for (var system : w.atmosphere.systems()) {
+            if (!system.type.cyclone()) continue;
+            String id = world + "#" + system.id;
+            alive.add(id);
+            var track = tracks.computeIfAbsent(id, k -> new ArrayDeque<>());
+            double[] last = track.peekLast();
+            if (last == null || Math.hypot(last[0] - system.x, last[1] - system.z) >= 4) {
+                track.addLast(new double[]{system.x, system.z});
+                while (track.size() > TRACK_POINTS) track.removeFirst();
+            }
+            var c = new LinkedHashMap<String, Object>();
+            c.put("id", system.id);
+            c.put("x", system.x);
+            c.put("z", system.z);
+            c.put("r", system.radius);
+            c.put("strength", system.strength());
+            c.put("spin", Math.signum(system.type.spin()));
+            c.put("vx", system.velocity.x());
+            c.put("vz", system.velocity.z());
+            c.put("age", system.age);
+            c.put("life", system.lifeSeconds);
+            var points = new ArrayList<double[]>(track);
+            c.put("track", points);
+            cyclones.add(c);
+        }
+        tracks.keySet().removeIf(id -> id.startsWith(world + "#") && !alive.contains(id));
+        out.append(",\"cyclones\":").append(Json.write(cyclones));
+
+        var events = new ArrayList<Map<String, Object>>();
+        for (var e : service.events().active(w.world)) {
+            var m = new LinkedHashMap<String, Object>();
+            m.put("key", e.key());
+            if (e.center != null) {
+                m.put("x", e.center.getX());
+                m.put("z", e.center.getZ());
+                m.put("r", e.radius);
+            } else {
+                m.put("bands", coverage(w, grid, e));
+            }
+            m.put("age", e.age() / 20.0);
+            m.put("duration", e.durationTicks / 20.0);
+            m.put("strength", e.mapStrength());
+            e.mapInfo(m);
+            events.add(m);
+        }
+        for (var running : bridge.running()) {
+            if (running.low() == null || running.low().getWorld() != w.world) continue;
+            var m = new LinkedHashMap<String, Object>();
+            m.put("key", "worldevent:" + running.id());
+            m.put("label", running.label());
+            m.put("box", new double[]{running.low().getX(), running.low().getZ(), running.high().getX(), running.high().getZ()});
+            m.put("strength", 1.0);
+            events.add(m);
+        }
+        out.append(",\"events\":").append(Json.write(events));
+        return out.toString();
+    }
+
+    /** Z ranges a world-wide event covers, sampled down the middle of the map (belts run east to west). */
+    private List<double[]> coverage(WorldWeather w, FieldGrid grid, net.ucucraft.weather.event.ActiveEvent e) {
+        var bands = new ArrayList<double[]>();
+        double x = grid.cellX(grid.nx / 2);
+        double start = Double.NaN;
+        for (int k = 0; k < grid.nz; k++) {
+            double z = grid.cellZ(k);
+            boolean in = e.covers(new org.bukkit.Location(w.world, x, w.world.getSeaLevel() + 1, z));
+            if (in && Double.isNaN(start)) start = z - grid.step / 2;
+            if (!in && !Double.isNaN(start)) {
+                bands.add(new double[]{start, z - grid.step / 2});
+                start = Double.NaN;
+            }
+        }
+        if (!Double.isNaN(start)) bands.add(new double[]{start, grid.z0 + grid.nz * grid.step});
+        return bands;
     }
 
     private void write(Path target, String json) {

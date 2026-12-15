@@ -457,6 +457,15 @@ public final class VolcanicEruption extends ActiveEvent {
         return eventFog(falloff(x, z) * activity());
     }
 
+    @Override public double mapStrength() {
+        return erupting() ? activity() : Shapes.smoothstep(0, type.warningTicks, age) * 0.4;
+    }
+
+    @Override public void mapInfo(Map<String, Object> out) {
+        out.put("warning", type.warningTicks / 20.0);
+        out.put("erupting", erupting());
+    }
+
     @Override
     public void end() {
         lake.cancel();

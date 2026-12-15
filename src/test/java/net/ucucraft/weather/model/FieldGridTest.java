@@ -46,6 +46,15 @@ class FieldGridTest {
         assertEquals(255, fog[1] & 0xFF);
     }
 
+    @Test void extraMembersCloseTheObject() {
+        var grid = new FieldGrid(new Atmosphere.Bounds(0, 0, 80, 80), 80);
+        grid.set(0, new FieldGrid.Cell(0, 0, 0, 0));
+        String json = grid.toJson("w", 1, 0.65, List.<String[]>of(new String[]{"none", "#000000"}),
+            ",\"cyclones\":[],\"fogThreshold\":0.450");
+        assertTrue(json.endsWith(",\"cyclones\":[],\"fogThreshold\":0.450}"), json);
+        assertEquals(1, json.chars().filter(c -> c == '{').count());
+    }
+
     @Test void smoothingSoftensAnEdgeAndKeepsTheMean() {
         var grid = new FieldGrid(new Atmosphere.Bounds(0, 0, 400, 80), 80);
         for (int i = 0; i < grid.size(); i++) grid.set(i, new FieldGrid.Cell(i < 2 ? 1 : -1, 0, i < 2 ? 1 : 0, 0));

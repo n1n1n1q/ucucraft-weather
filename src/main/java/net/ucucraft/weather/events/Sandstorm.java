@@ -85,6 +85,11 @@ public final class Sandstorm extends ActiveEvent {
         return null;                                    // the storm is all around
     }
 
+    @Override public void mapInfo(Map<String, Object> out) {
+        Vec w = wind(center.getX(), center.getZ());
+        if (w != null) out.put("wind", new double[]{w.x(), w.z()});
+    }
+
     @Override
     public Vec wind(double x, double z) {
         // Along the prevailing wind, strengthened.

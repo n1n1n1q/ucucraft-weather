@@ -136,6 +136,14 @@ public abstract class ActiveEvent {
             : new FogChoice(type.fogProfile, type.fogDensity * Shapes.clamp01(strength), type.key);
     }
 
+    /** 0..1 how strongly the event is under way now, for the web map's animation. */
+    public double mapStrength() {
+        return envelope();
+    }
+
+    /** Extra values for this event's web map animation (directions, phases, speeds). */
+    public void mapInfo(java.util.Map<String, Object> out) {}
+
     /** Wind this event adds at a point, or null. */
     public Vec wind(double x, double z) {
         return null;

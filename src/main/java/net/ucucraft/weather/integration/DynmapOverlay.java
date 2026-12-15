@@ -17,11 +17,13 @@ public final class DynmapOverlay implements Runnable {
     private final int spacing;
     private final Map<String, MarkerSet> layers = new HashMap<>();
     private final Set<String> live = new HashSet<>();
-    private boolean failed, worldEventsFailed;
+    private boolean failed;
+    private final WorldEventsBridge bridge;
 
     public DynmapOverlay(WeatherPlugin plugin) {
         this.plugin = plugin;
         service = plugin.service();
+        bridge = new WorldEventsBridge(plugin);
         spacing = Math.max(128, plugin.getConfig().getInt("dynmap.grid-spacing", 896));
     }
 
@@ -43,12 +45,11 @@ public final class DynmapOverlay implements Runnable {
             var api = dynmap.getMarkerAPI();
             if (api == null) return;
             var events = layer(api, "events", "World events", false);
-            var winds = layer(api, "winds", "Cyclones", false);
             var weather = layer(api, "conditions", "Regional weather", true);
-            if (events == null || winds == null || weather == null) return;
+            if (events == null || weather == null) return;
             live.clear();
             var external = worldEvents();
-            for (var w : service.worlds()) render(w, events, winds, weather, external);
+            for (var w : service.worlds()) render(w, events, weather, external);
             for (var layer : layers.values()) {
                 prune(layer.getCircleMarkers());
                 prune(layer.getAreaMarkers());
@@ -74,50 +75,20 @@ public final class DynmapOverlay implements Runnable {
         layers.clear();
     }
 
-    // Optional sibling plugin. Older versions provide event status without geographic bounds.
-    private record External(String name, Location low, Location high) {}
-
-    private External external(Object event) throws ReflectiveOperationException {
-        String id = String.valueOf(event.getClass().getMethod("id").invoke(event));
-        String label = id.replaceAll("[^a-zA-Z0-9_-]", "").replace('_', ' ');
-        try {
-            Object bounds = event.getClass().getMethod("mapBounds").invoke(event);
-            if (bounds instanceof List<?> list && list.size() == 2 && list.getFirst() instanceof Location low
-                    && list.getLast() instanceof Location high) return new External(label, low, high);
-        } catch (NoSuchMethodException ignored) {
-            // WorldEvents builds predating the optional map hook.
-        }
-        return new External("Server event · " + label, null, null);
+    private List<WorldEventsBridge.Running> worldEvents() {
+        return bridge.running();
     }
 
-    private List<External> worldEvents() {
-        var other = plugin.getServer().getPluginManager().getPlugin("UCUCraftWorldEvents");
-        var names = new ArrayList<External>();
-        if (worldEventsFailed || other == null || !other.isEnabled()) return names;
-        try {
-            Object manager = other.getClass().getMethod("manager").invoke(other);
-            for (Object event : (Collection<?>)manager.getClass().getMethod("events").invoke(manager)) {
-                if (Boolean.TRUE.equals(event.getClass().getMethod("running").invoke(event))) {
-                    names.add(external(event));
-                }
-            }
-        } catch (ReflectiveOperationException | RuntimeException ex) {
-            worldEventsFailed = true;
-            plugin.getLogger().warning("WorldEvents status unavailable: " + ex);
-        }
-        return names;
-    }
-
-    private void render(WorldWeather w, MarkerSet events, MarkerSet winds, MarkerSet weather, List<External> external) {
+    private void render(WorldWeather w, MarkerSet events, MarkerSet weather, List<WorldEventsBridge.Running> external) {
         String world = w.world.getName(), prefix = w.world.getUID() + "_";
         var bounds = service.settings().bounds(world);
         var global = new ArrayList<String>();
         int index = 0;
         for (var event : external) {
-            if (event.low == null) global.add(event.name);
-            else if (event.low.getWorld() == w.world)
-                box(events, prefix + "worldevent_" + index++, event.name + " · area bounds", world,
-                    event.low.getX(), event.low.getZ(), event.high.getX(), event.high.getZ(), 0xd178ff, 0.36);
+            if (event.low() == null) global.add("Server event · " + event.label());
+            else if (event.low().getWorld() == w.world)
+                box(events, prefix + "worldevent_" + index++, event.label() + " · area bounds", world,
+                    event.low().getX(), event.low().getZ(), event.high().getX(), event.high().getZ(), 0xd178ff, 0.08);
         }
         for (var e : service.events().active(w.world)) {
             String label = e.key().replace('_', ' ') + " · " + (e.remainingTicks() + 19) / 20 + "s";
@@ -125,15 +96,7 @@ public final class DynmapOverlay implements Runnable {
             else circle(events, prefix + "event_" + index++, label, world, e.center.getX(), e.center.getZ(), e.radius, 0xff6036);
         }
         if (!global.isEmpty()) box(events, prefix + "global", String.join(" / ", global), world,
-            bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ(), 0xffae36, 0.05);
-        for (var system : w.atmosphere.systems()) {
-            if (!system.type.cyclone()) continue;
-            String id = prefix + "cyclone_" + system.id;
-            circle(winds, id, "Cyclone · " + Math.round(system.strength() * 100) + "%", world,
-                system.x, system.z, system.radius, 0xbb66ff);
-            circle(winds, id + "_eye", "Eye", world, system.x, system.z, system.radius * 0.06, 0xf5dfff);
-            arrow(winds, id + "_drift", "Cyclone travel", world, system.x, system.z, system.velocity, system.radius * 0.5);
-        }
+            bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ(), 0xffae36, 0.02);
 
         double dx = bounds.maxX() - bounds.minX(), dz = bounds.maxZ() - bounds.minZ();
         double step = Math.max(spacing, Math.max(dx, dz) / 20);
@@ -173,8 +136,8 @@ public final class DynmapOverlay implements Runnable {
         marker.setCenter(world, x, 64, z);
         marker.setRadius(r, r);
         marker.setLabel(label);
-        marker.setLineStyle(2, 0.95, color);
-        marker.setFillStyle(0.16, color);
+        marker.setLineStyle(1, 0.55, color);
+        marker.setFillStyle(0.04, color);
     }
 
     private void box(MarkerSet layer, String id, String label, String world, double x0, double z0, double x1, double z1,
@@ -188,22 +151,5 @@ public final class DynmapOverlay implements Runnable {
         marker.setLabel(label);
         marker.setLineStyle(1, opacity, color);
         marker.setFillStyle(opacity, color);
-    }
-
-    private void arrow(MarkerSet layer, String id, String label, String world, double x, double z, Vec wind, double length) {
-        if (wind.length() < 0.01) return;
-        live.add(id);
-        var d = wind.times(length / wind.length());
-        double tx = x + d.x(), tz = z + d.z();
-        double hx = x + 0.7 * d.x(), hz = z + 0.7 * d.z();
-        double[] xs = {x, tx, hx - d.z() * 0.2, tx, hx + d.z() * 0.2};
-        double[] zs = {z, tz, hz + d.x() * 0.2, tz, hz - d.x() * 0.2};
-        double[] ys = {64, 64, 64, 64, 64};
-        var marker = layer.findPolyLineMarker(id);
-        if (marker == null) marker = layer.createPolyLineMarker(id, label, false, world, xs, ys, zs, false);
-        if (marker == null) return;
-        marker.setCornerLocations(xs, ys, zs);
-        marker.setLabel(label);
-        marker.setLineStyle(2, 0.95, wind.length() > 0.8 ? 0xff713b : 0x16b9f5);
     }
 }

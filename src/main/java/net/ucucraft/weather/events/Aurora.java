@@ -143,6 +143,10 @@ public final class Aurora extends ActiveEvent {
         return type.suitableAt(service, weather, at);
     }
 
+    @Override public double mapStrength() {
+        return strength();
+    }
+
     @Override public boolean finished() {
         return super.finished() || !Type.night(weather);
     }

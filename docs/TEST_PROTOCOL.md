@@ -237,11 +237,12 @@ Needs Dynmap with `type: ucucraftweather` under components (see the README).
 
 | # | Step | Expected | ✓ |
 |---|------|----------|---|
-| 14.1 | Start the server; open the map; open the layer picker. | Wind and Fog are listed. `plugins/dynmap/web/ucucraft/weather_world.json` exists and is rewritten every 15 s. No tick spikes in `/spark tps` while it builds. | |
-| 14.2 | Turn on Wind. | A colour field with a legend (Wind %), and white streamlines moving downwind. Calm bands lie between belts with opposite winds; cyclones swirl. | |
+| 14.1 | Start the server; open the map; open the layer picker. | Wind, Fog clouds, Cyclones and Event effects are listed; Cyclones and Event effects are on. `plugins/dynmap/web/ucucraft/weather_world.json` exists, has `cyclones`, `events` and `fogThreshold`, and is rewritten every 15 s. No tick spikes in `/spark tps` while it builds. | |
+| 14.2 | Turn on Wind. | A colour field with a legend (Wind %); calm air nearly clear over the terrain. Tapered white streamlines move downwind, faster and brighter in strong wind. | |
 | 14.3 | Hover over a cell, then stand there and run `/uw info`. | The map's wind % and direction match the in-game reading (within smoothing). | |
-| 14.4 | `/uw system spawn cyclone 600 1` and wait for the next refresh. | A swirl with a calm eye appears on Wind; the Cyclones ring matches it. | |
-| 14.5 | Turn on Fog; `/uw event start volcanic_eruption` at Pyre. | Dark ash fog around the volcano; pale sea mist offshore; grey rain mist under showers. Fog colour blends between kinds. | |
-| 14.6 | Switch between the flat and surface maps, zoom and pan. | Layers stay aligned with the terrain on both projections; streamlines restart after each move. | |
-| 14.7 | Switch to the Nether. | No layer and no legend (no data for that world). | |
+| 14.4 | `/uw system spawn cyclone 600 1` and wait for the next refresh. | Spiral bands turn around a clear eye with a bright eyewall and a strength label. A forecast cone points along its motion; after a few refreshes a dotted track trails behind. The storm keeps moving between refreshes. | |
+| 14.5 | Turn on Fog clouds; `/uw event start volcanic_eruption` at Pyre. | Drifting cloud banks only where fog is at least 45% (hover shows the %): dark ash around the volcano, pale sea mist offshore. No clouds where fog is light. | |
+| 14.6 | With Event effects on, start each event with `/uw event start <key>`. | Eruption: amber warning pulse, then glow, lava bombs, lightning and an ash plume downwind. Tsunami: red dashed warning line, then crests moving landward. Earthquake: rings at each shock. Heat wave: shimmering rings. Cold snap: snowflakes. Sandstorm: swirling dust. Aurora (night, cold belt): green and violet ribbons along the belt. Eclipse: dim map and a shadow crossing west to east. Meteor shower: streaks. | |
+| 14.7 | Switch between the flat and surface maps, zoom and pan. | Layers stay aligned with the terrain on both projections; circles become the map's ellipses; streamlines restart after each move. | |
+| 14.8 | Switch to the Nether. | No layer and no legend (no data for that world). | |
 

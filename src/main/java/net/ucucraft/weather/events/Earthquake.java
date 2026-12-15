@@ -52,6 +52,12 @@ public final class Earthquake extends ActiveEvent {
         quake = type;
     }
 
+    @Override public void mapInfo(java.util.Map<String, Object> out) {
+        out.put("warning", quake.wave.warning() / 20.0);
+        out.put("interval", quake.wave.interval() / 20.0);
+        out.put("speed", quake.wave.speed() * 20);
+    }
+
     @Override
     protected void update(int ticks) {
         for (Player p : audience()) {

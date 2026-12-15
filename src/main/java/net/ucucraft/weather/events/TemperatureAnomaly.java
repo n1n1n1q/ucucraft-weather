@@ -66,6 +66,10 @@ public final class TemperatureAnomaly extends ActiveEvent {
         return null;
     }
 
+    @Override public void mapInfo(java.util.Map<String, Object> out) {
+        out.put("degrees", type.offset);
+    }
+
     @Override
     public double temperature(double x, double z) {
         return type.offset * falloff(x, z) * envelope();

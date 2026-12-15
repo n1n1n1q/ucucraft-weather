@@ -110,6 +110,11 @@ public final class FieldGrid {
      * indexes it. Arrays run row by row from the north-west corner.
      */
     public String toJson(String world, long time, double windy, List<String[]> kinds) {
+        return toJson(world, time, windy, kinds, "");
+    }
+
+    /** @param extra further members, each starting with a comma, inserted as they are */
+    public String toJson(String world, long time, double windy, List<String[]> kinds, String extra) {
         byte[] ub = new byte[size()], vb = new byte[size()], fb = new byte[size()];
         for (int i = 0; i < size(); i++) {
             ub[i] = windByte(u[i]);
@@ -131,7 +136,7 @@ public final class FieldGrid {
         out.append("],\"u\":\"").append(b64.encodeToString(ub))
             .append("\",\"v\":\"").append(b64.encodeToString(vb))
             .append("\",\"fog\":\"").append(b64.encodeToString(fb))
-            .append("\",\"kind\":\"").append(b64.encodeToString(kind)).append("\"}");
+            .append("\",\"kind\":\"").append(b64.encodeToString(kind)).append('"').append(extra).append('}');
         return out.toString();
     }
 

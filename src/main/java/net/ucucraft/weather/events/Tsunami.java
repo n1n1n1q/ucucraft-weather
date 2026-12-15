@@ -136,6 +136,15 @@ public final class Tsunami extends ActiveEvent {
             segments.add(new Segment(left, Math.min(type.segment, type.radiusBlocks - left)));
     }
 
+    @Override public void mapInfo(Map<String, Object> out) {
+        out.put("inland", new double[]{inland.x(), inland.z()});
+        out.put("warning", type.warningTicks / 20.0);
+        out.put("start", type.startDistance);
+        out.put("speed", type.waveSpeed);
+        out.put("runUp", type.runUp);
+        out.put("width", type.radiusBlocks);
+    }
+
     /** Distance of the front from the centre along its travel: out at sea during the warning, then moving in. */
     private double front() {
         return -type.startDistance + Math.max(0, age - type.warningTicks) / 20.0 * type.waveSpeed;

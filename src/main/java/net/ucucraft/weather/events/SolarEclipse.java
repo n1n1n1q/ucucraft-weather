@@ -110,6 +110,10 @@ public final class SolarEclipse extends ActiveEvent {
         return eventFog(darkness());
     }
 
+    @Override public double mapStrength() {
+        return darkness();
+    }
+
     @Override
     public SkyFx.Look sky(Player p) {
         return new SkyFx.Look(SkyFx.Look.Kind.ECLIPSE, darkness());
