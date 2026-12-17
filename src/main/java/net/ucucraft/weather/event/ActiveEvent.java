@@ -151,6 +151,18 @@ public abstract class ActiveEvent {
 
     public void onCreatureSpawn(CreatureSpawnEvent event) {}
 
+    /** A player tries to sleep in this event's world. */
+    public void onBedEnter(org.bukkit.event.player.PlayerBedEnterEvent event) {}
+
+    /** Eclipse level 0..ECLIPSE_LEVELS the server itself should take on (spawning, undead burning). */
+    public int serverEclipseLevel() {
+        return 0;
+    }
+
+    public boolean celestial() {
+        return type.celestial();
+    }
+
     public void onEntityChangeBlock(EntityChangeBlockEvent event) {}
 
     public boolean covers(double x, double z) {

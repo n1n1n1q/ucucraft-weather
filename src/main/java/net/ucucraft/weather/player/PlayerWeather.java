@@ -51,7 +51,8 @@ public final class PlayerWeather implements Listener {
         int pendingTicks;
         net.ucucraft.weather.fx.SkyFx.Look sky;
         net.ucucraft.weather.fx.SkyFx.Look skyOverride;
-        ItemDisplay corona;
+        ItemDisplay corona, moon, bloodMoon;
+        int bloodTint = -1;
         Boolean raining;
         boolean snowing;
         boolean debug;
@@ -113,7 +114,7 @@ public final class PlayerWeather implements Listener {
             s.snapshot = snap;
             s.desired = s.fogOverride != null ? s.fogOverride : service.fog(w, loc, snap, s.shore);
             s.sky = s.skyOverride != null ? s.skyOverride : service.events().sky(p);
-            if (service.fx() != null) eclipseDisc(p, s);
+            if (service.fx() != null) celestial(p, s);
             precipitation(p, s, snap, st);
             lightning(p, w, snap, st);
             if (st.effects.enabled()) effects(p, s, snap, st);
@@ -155,33 +156,80 @@ public final class PlayerWeather implements Listener {
         }
     }
 
-    private void eclipseDisc(Player p, State state) {
+    /**
+     * Sun and moon pieces drawn by the pack in front of the vanilla sky, 64 blocks out along the
+     * sun's or moon's direction: the eclipse moon sliding across the sun, the corona while the
+     * timeline hides the sun at totality, and the blood moon over the vanilla moon.
+     */
+    private void celestial(Player p, State state) {
         var fx = service.fx();
-        Integer slot = fx.sky().slot(p);
-        var layout = fx.sky().layout();
-        if (slot == null || !fx.hasPack(p) || slot < layout.eclipseSlot(FxTimeline.TOTALITY)
-                || slot > layout.eclipseSlot(FxTimeline.ECLIPSE_LEVELS)) {
-            removeDisc(state);
-            return;
-        }
+        var look = state.sky;
+        boolean pack = fx.hasPack(p);
+        double angle = FxTimeline.sunRadians(p.getWorld().getTime());
+        float sx = (float) -Math.sin(angle), sy = (float) Math.cos(angle);
         Location anchor = p.getEyeLocation();
         anchor.setYaw(0);
         anchor.setPitch(0);
-        if (state.corona == null || !state.corona.isValid() || state.corona.getWorld() != p.getWorld()) {
-            removeDisc(state);
-            state.corona = fx.displays().model(anchor, PackBuilder.ECLIPSE);
-            state.corona.setTeleportDuration(5);
-            fx.displays().show(state.corona, p);
-        } else state.corona.teleport(anchor);
-        double angle = FxTimeline.sunRadians(p.getWorld().getTime());
-        float x = (float) -Math.sin(angle), y = (float) Math.cos(angle);
-        Displays.transform(state.corona, new Vector3f(x * 64, y * 64, 0),
-            (float)Math.PI / 2, (float)Math.atan2(-y, x), new Vector3f(5.3f, 5.3f, 1), 5);
+
+        Integer slot = fx.sky().slot(p);
+        var layout = fx.sky().layout();
+        boolean eclipse = pack && look != null && look.kind() == net.ucucraft.weather.fx.SkyFx.Look.Kind.ECLIPSE && sy > -0.15;
+        boolean totality = eclipse && slot != null && layout != null && slot >= layout.eclipseSlot(FxTimeline.TOTALITY)
+            && slot <= layout.eclipseSlot(FxTimeline.ECLIPSE_LEVELS);
+        if (totality) {
+            state.corona = ensure(p, state.corona, PackBuilder.ECLIPSE, anchor);
+            sky(state.corona, sx, sy, PackBuilder.SKY_DISTANCE, new Vector3f(), PackBuilder.CORONA_WIDTH);
+        } else state.corona = remove(state.corona);
+
+        if (eclipse && look.coverage() > 0) {
+            // The moon crosses along the sun's path, tilted a little so it passes off-centre.
+            float tx = (float) -Math.cos(angle), ty = (float) -Math.sin(angle);
+            float reach = (float) (look.moon() * (PackBuilder.MOON_WIDTH + 9.6) / 2);
+            var offset = new Vector3f(tx * 0.95f, ty * 0.95f, 0.31f).normalize().mul(reach);
+            state.moon = ensure(p, state.moon, PackBuilder.ECLIPSE_MOON, anchor);
+            sky(state.moon, sx, sy, PackBuilder.SKY_DISTANCE - 1, offset, PackBuilder.MOON_WIDTH);
+        } else state.moon = remove(state.moon);
+
+        if (pack && look != null && look.kind() == net.ucucraft.weather.fx.SkyFx.Look.Kind.BLOOD_MOON && -sy > -0.15) {
+            boolean fresh = state.bloodMoon == null || !state.bloodMoon.isValid();
+            state.bloodMoon = ensure(p, state.bloodMoon, PackBuilder.BLOOD_MOON, anchor);
+            if (fresh) state.bloodTint = -1;
+            sky(state.bloodMoon, -sx, -sy, PackBuilder.SKY_DISTANCE, new Vector3f(), PackBuilder.BLOOD_MOON_WIDTH);
+            // From pale to blood red as the event deepens, in 16 steps so the item changes rarely.
+            int step = (int) Math.round(Shapes.clamp01(look.strength()) * 16);
+            if (step != state.bloodTint) {
+                state.bloodTint = step;
+                Displays.tint(state.bloodMoon, org.bukkit.Color.fromRGB(FxTimeline.lerpRgb(0xF2EEE4, 0xC8160E, step / 16.0)));
+            }
+        } else state.bloodMoon = remove(state.bloodMoon);
+    }
+
+    private ItemDisplay ensure(Player p, ItemDisplay d, String model, Location anchor) {
+        var fx = service.fx();
+        if (d == null || !d.isValid() || d.getWorld() != p.getWorld()) {
+            remove(d);
+            d = fx.displays().model(anchor, model);
+            d.setTeleportDuration(5);
+            fx.displays().show(d, p);
+        } else d.teleport(anchor);
+        return d;
+    }
+
+    /** Places a 3-block pack sheet at a distance along a sky direction (x up-east, y up), facing the eye. */
+    private static void sky(ItemDisplay d, float dx, float dy, float distance, Vector3f offset, float width) {
+        var at = new Vector3f(dx * distance, dy * distance, 0).add(offset);
+        Displays.transform(d, at, (float) Math.PI / 2, (float) Math.atan2(-dy, dx), new Vector3f(width / 3, width / 3, 1), 5);
+    }
+
+    private ItemDisplay remove(ItemDisplay d) {
+        if (d != null) service.fx().displays().remove(d);
+        return null;
     }
 
     private void removeDisc(State state) {
-        if (state.corona != null) service.fx().displays().remove(state.corona);
-        state.corona = null;
+        state.corona = remove(state.corona);
+        state.moon = remove(state.moon);
+        state.bloodMoon = remove(state.bloodMoon);
     }
 
     private void precipitation(Player p, State s, Snapshot snap, Settings st) {

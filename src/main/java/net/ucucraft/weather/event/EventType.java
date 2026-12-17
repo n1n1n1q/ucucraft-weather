@@ -80,6 +80,16 @@ public abstract class EventType {
         return w.getBiome(at.getBlockX(), at.getBlockY(), at.getBlockZ()).getKey().toString();
     }
 
+    /** How long a new instance runs, in milliseconds: a pick from {@code duration}. */
+    public long durationMillis(WorldWeather world, RandomGenerator random) {
+        return duration[1] > duration[0] ? random.nextLong(duration[0], duration[1] + 1) : duration[0];
+    }
+
+    /** Sky events roll once per day or night and take no event slot (see {@link CelestialType}). */
+    public boolean celestial() {
+        return false;
+    }
+
     /** Target for a natural start now, or null if the event cannot start. */
     public abstract Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random);
 

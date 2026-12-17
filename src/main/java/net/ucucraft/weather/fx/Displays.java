@@ -48,6 +48,14 @@ public final class Displays implements Listener {
         });
     }
 
+    /** Sets the colour that tinted pack models multiply their texture with (custom model data colour 0). */
+    public static void tint(ItemDisplay d, org.bukkit.Color color) {
+        var item = d.getItemStack();
+        item.setData(io.papermc.paper.datacomponent.DataComponentTypes.CUSTOM_MODEL_DATA,
+            io.papermc.paper.datacomponent.item.CustomModelData.customModelData().addColor(color).build());
+        d.setItemStack(item);
+    }
+
     /** A block display, visible to nobody yet (vanilla blocks need no pack). */
     public BlockDisplay block(Location at, BlockData block) {
         return at.getWorld().spawn(at, BlockDisplay.class, d -> {

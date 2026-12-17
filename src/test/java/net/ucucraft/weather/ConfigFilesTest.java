@@ -17,7 +17,7 @@ class ConfigFilesTest {
         "wreckers", "whisperdeep", "lanternport", "kharadun", "breezespire", "aurum", "pyre", "verdhollow", "coralmere",
         "palehollow", "geodehaven", "mirewood", "mooshroom", "starfall", "floes", "skerry");
     static final Set<String> EVENTS = Set.of("earthquake", "solar_eclipse", "volcanic_eruption", "tsunami", "heat_wave", "cold_snap",
-        "sandstorm", "aurora", "meteor_shower");
+        "sandstorm", "aurora", "meteor_shower", "blood_moon");
 
     static YamlConfiguration load(String name) {
         return YamlConfiguration.loadConfiguration(new InputStreamReader(

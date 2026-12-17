@@ -16,9 +16,10 @@ import java.util.zip.ZipOutputStream;
 import javax.imageio.ImageIO;
 
 /**
- * Builds the weather resource pack in memory: the eclipse-only corona, item models for display-entity effects
- * (aurora curtains, tsunami wave, eruption plume and lava jet) and sound events. Textures are
- * drawn here, so the pack needs no art files and is rebuilt on every start.
+ * Builds the weather resource pack in memory: the eclipse moon and corona, the blood moon, item
+ * models for display-entity effects (aurora curtains, tsunami wave, eruption plume and lava jet)
+ * and sound events. Textures are drawn here, so the pack needs no art files and is rebuilt on every
+ * start. Sun and moon pieces are square, like vanilla's.
  */
 public final class PackBuilder {
     public static final String NS = FxTimeline.NAMESPACE;
@@ -29,7 +30,22 @@ public final class PackBuilder {
 
     /** Item models the plugin puts on display entities. */
     public static final String AURORA_GREEN = "aurora_green", AURORA_VIOLET = "aurora_violet", WAVE = "wave",
-        PLUME = "plume", LAVA_JET = "lava_jet", ECLIPSE = "eclipse_corona";
+        PLUME = "plume", LAVA_JET = "lava_jet", ECLIPSE = "eclipse_corona", ECLIPSE_MOON = "eclipse_moon",
+        BLOOD_MOON = "blood_moon";
+
+    /*
+     * Sizes in the sky, for displays 64 blocks away. Vanilla draws the sun as a 60-block quad 100
+     * blocks up whose bright square is 8 of 32 texture pixels: 15 blocks at 100, 9.6 at 64. The
+     * moon's quad is 40 blocks and its face 6 of 32 pixels: 4.8 blocks at 64.
+     */
+    /** Distance of sun and moon displays from the eye. */
+    public static final float SKY_DISTANCE = 64;
+    /** Width of the eclipse moon at 64 blocks: a little over the sun's 9.6, so totality hides it all. */
+    public static final float MOON_WIDTH = 10;
+    /** The corona texture is four moon widths across; its black centre is the moon. */
+    public static final float CORONA_WIDTH = 4 * MOON_WIDTH;
+    /** Width of the blood moon sheet: its face (20 of 64 pixels) is 5.2 blocks, over vanilla's 4.8. */
+    public static final float BLOOD_MOON_WIDTH = 5.2f * 64 / 20;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
@@ -49,8 +65,12 @@ public final class PackBuilder {
         meta.add("pack", pack);
         json(out, "pack.mcmeta", meta);
 
-        out.put("assets/" + NS + "/textures/item/" + ECLIPSE + ".png", png(corona(128)));
+        out.put("assets/" + NS + "/textures/item/" + ECLIPSE + ".png", png(corona(64)));
         sheet(out, ECLIPSE, ECLIPSE);
+        out.put("assets/" + NS + "/textures/item/" + ECLIPSE_MOON + ".png", png(eclipseMoon(16)));
+        sheet(out, ECLIPSE_MOON, ECLIPSE_MOON);
+        out.put("assets/" + NS + "/textures/item/" + BLOOD_MOON + ".png", png(bloodMoon(64)));
+        tintedSheet(out, BLOOD_MOON, BLOOD_MOON);
 
         // Four adjacent display models crop the same animated sheet. More geometry doesn't
         // require a full animation strip per entity, and neighbouring panels stay in phase.
@@ -146,6 +166,26 @@ public final class PackBuilder {
         model(out, id, model);
     }
 
+    /** A sheet whose colour is multiplied by the item's first custom model data colour (white by default). */
+    private static void tintedSheet(Map<String, byte[]> out, String id, String texture) {
+        JsonObject model = base(texture);
+        JsonObject plane = element(new int[]{-16, -16, 8}, new int[]{32, 32, 8}, "#t", "north", "south");
+        for (String side : new String[]{"north", "south"}) plane.getAsJsonObject("faces").getAsJsonObject(side).addProperty("tintindex", 0);
+        model.getAsJsonArray("elements").add(plane);
+        json(out, "assets/" + NS + "/models/item/" + id + ".json", model);
+        JsonObject def = new JsonObject(), m = new JsonObject(), tint = new JsonObject();
+        m.addProperty("type", "minecraft:model");
+        m.addProperty("model", NS + ":item/" + id);
+        tint.addProperty("type", "minecraft:custom_model_data");
+        tint.addProperty("index", 0);
+        tint.addProperty("default", 0xFFFFFF);
+        JsonArray tints = new JsonArray();
+        tints.add(tint);
+        m.add("tints", tints);
+        def.add("model", m);
+        json(out, "assets/" + NS + "/items/" + id + ".json", def);
+    }
+
     private static JsonObject lavaJet() {
         JsonObject model = base("lava");
         model.get("elements").getAsJsonArray().add(element(new int[]{2, -16, 2}, new int[]{14, 32, 14}, "#t",
@@ -223,25 +263,71 @@ public final class PackBuilder {
 
     // Textures
 
-    /** Eclipse: a black disc ringed by a white-blue corona with streamers and a thin pink chromosphere. */
+    /**
+     * Eclipse at totality, in the square style of the vanilla sun: the moon's black square
+     * (the middle quarter) ringed by a thin pink chromosphere and a white-blue corona with
+     * streamers. Pixel art: no smoothing between texels.
+     */
     static BufferedImage corona(int size) {
         var img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        double c = (size - 1) / 2.0, disc = size * 0.26;
+        double c = (size - 1) / 2.0, half = size / 8.0;                        // moon: a quarter of the width
         var noise = new Noise(7);
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++) {
-                double dx = x - c, dy = y - c, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
-                if (r < disc - 0.5) {
+                double dx = x - c, dy = y - c, square = Math.max(Math.abs(dx), Math.abs(dy)), a = Math.atan2(dy, dx);
+                if (square < half) {
                     img.setRGB(x, y, 0xFF000000);
                     continue;
                 }
-                double out = (r - disc) / (size / 2.0 - disc);                     // 0 at the limb, 1 at the edge
-                double streamers = 0.55 + 0.45 * noise.periodic(a / (2 * Math.PI) * 12, out * 1.5, 12);
-                double glow = Math.exp(-out * 4.2) * streamers + Math.exp(-out * 14) * 0.8;
-                double ring = Math.exp(-Math.pow((r - disc) / 1.2, 2));            // chromosphere
-                double i = Math.min(1, glow + ring * 0.6);
-                int red = clamp(220 + 35 * i + ring * 30), green = clamp(225 + 30 * i - ring * 60), blue = 255;
-                img.setRGB(x, y, argb(clamp(255 * i * edge(r, size / 2.0)), red, green, blue));
+                double out = (square - half) / (size / 2.0 - half);               // 0 at the limb, 1 at the edge
+                double streamers = 0.5 + 0.5 * noise.periodic(a / (2 * Math.PI) * 8, out * 1.2, 8);
+                double glow = Math.exp(-out * 4.6) * streamers + Math.exp(-out * 12) * 0.7;
+                double ring = square - half < 1 ? 1 : 0;                           // chromosphere, one pixel
+                double i = Math.min(1, glow + ring * 0.7);
+                i = Math.round(i * 6) / 6.0;                                       // a few flat steps, like vanilla art
+                int red = clamp(215 + 40 * i + ring * 40), green = clamp(225 + 30 * i - ring * 90), blue = clamp(255 - ring * 40);
+                img.setRGB(x, y, argb(clamp(255 * i * edge(square, size / 2.0)), red, green, blue));
+            }
+        return img;
+    }
+
+    /** The moon in front of the sun during the partial phases: an opaque dark square with a faint rim. */
+    static BufferedImage eclipseMoon(int size) {
+        var img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        var noise = new Noise(23);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++) {
+                boolean rim = x == 0 || y == 0 || x == size - 1 || y == size - 1;
+                double n = noise.periodic(x / 4.0, y / 4.0, 4);
+                int l = clamp(16 + 8 * n + (rim ? 10 : 0));
+                img.setRGB(x, y, argb(255, l, clamp(l * 1.05), clamp(l * 1.35)));
+            }
+        return img;
+    }
+
+    /**
+     * The blood moon: a square full moon of chunky grey craters (the middle 20 of 64 pixels) in a
+     * soft halo. Drawn pale; the item tint turns it red as the event deepens.
+     */
+    static BufferedImage bloodMoon(int size) {
+        var img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        int face = Math.round(size * 20 / 64f), from = (size - face) / 2, to = from + face;
+        double c = (size - 1) / 2.0, half = face / 2.0;
+        var noise = new Noise(29);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++) {
+                if (x >= from && x < to && y >= from && y < to) {
+                    // Two texels per moon pixel for the blocky vanilla look.
+                    int mx = (x - from) / 2, my = (y - from) / 2;
+                    double n = noise.periodic(mx / 2.5, my / 2.5, 4) * 0.6 + noise.periodic(mx / 1.2, my / 1.2, 8) * 0.4;
+                    boolean crater = n < 0.38;
+                    int l = clamp(crater ? 150 + 60 * n : 205 + 50 * n);
+                    img.setRGB(x, y, argb(255, l, l, clamp(l * 0.96)));
+                    continue;
+                }
+                double out = (Math.max(Math.abs(x - c), Math.abs(y - c)) - half) / (size / 2.0 - half);
+                double glow = Math.round(Math.exp(-out * 3.4) * 0.55 * 8) / 8.0;
+                img.setRGB(x, y, argb(clamp(255 * glow * edge(Math.max(Math.abs(x - c), Math.abs(y - c)), size / 2.0)), 255, 236, 226));
             }
         return img;
     }

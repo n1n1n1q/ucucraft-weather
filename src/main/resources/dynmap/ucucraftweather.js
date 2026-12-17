@@ -884,6 +884,20 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 			ctx.stroke();
 		},
 
+		blood_moon: function(ctx, e, t) {
+			var k = clamp(e.strength, 0, 1), span = data.x1 - data.x0, height = data.z1 - data.z0;
+			var pulse = 0.85 + 0.15 * Math.sin(t * 0.9);
+			ctx.fillStyle = 'rgba(70,4,8,' + 0.22 * k * pulse + ')';
+			ctx.fillRect(data.x0, data.z0, span, height);
+			// A red glow from the moon's side of the map, drifting with the night.
+			var x = data.x0 + span * (0.2 + 0.6 * clamp(ageOf(e) / (e.duration || 1), 0, 1)), z = data.z0 + height * 0.3;
+			var r = Math.max(span, height) * 0.55, g = ctx.createRadialGradient(x, z, 0, x, z, r);
+			g.addColorStop(0, 'rgba(200,24,20,' + 0.18 * k * pulse + ')');
+			g.addColorStop(1, 'rgba(200,24,20,0)');
+			ctx.fillStyle = g;
+			ctx.fillRect(data.x0, data.z0, span, height);
+		},
+
 		meteor_shower: function(ctx, e, t, st, dt) {
 			var k = clamp(e.strength, 0, 1);
 			if (Math.random() < 5 * k * dt)

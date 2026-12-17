@@ -66,6 +66,13 @@ public final class Sounds {
         event("meteor.whoosh", new Layer("mob/ghast/fireball4", 0.9, 0.65), new Layer("item/trident/throw1", 1, 0.55));
         event("meteor.impact", numbered("ambient/weather/thunder", 1, 3, 1, 0.65));
         event("meteor.ambient", numbered("ambient/nether/soulsand_valley/wind", 1, 4, 0.4, 1.15));
+        event("meteor.boom", new Layer("random/explode1", 1, 0.45), new Layer("item/trident/thunder1", 1, 0.55),
+            new Layer("ambient/weather/thunder2", 1, 0.5));
+
+        event("blood_moon.start", new Layer("mob/wither/spawn", 0.6, 0.5), new Layer("event/raid/raidhorn_02", 1, 0.6));
+        event("blood_moon.ambient", new Layer("mob/warden/heartbeat_1", 0.9, 0.6), new Layer("mob/warden/heartbeat_2", 0.9, 0.6),
+            new Layer("ambient/nether/crimson_forest/mood1", 0.9, 0.6), new Layer("ambient/nether/crimson_forest/mood3", 0.9, 0.6));
+        event("blood_moon.end", new Layer("block/beacon/power2", 0.8, 0.6), new Layer("block/respawn_anchor/deplete1", 0.8, 0.7));
 
         event("sandstorm.wind", numbered("ambient/nether/soulsand_valley/wind", 1, 4, 1, 0.9));
         event("sandstorm.gust", numbered("block/sand/sand", 1, 6, 0.7, 0.6));

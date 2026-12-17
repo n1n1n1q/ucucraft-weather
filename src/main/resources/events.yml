@@ -6,6 +6,10 @@
 # The event is picked by weight × the season's multiplier (climate.yml) among events whose
 # conditions hold and whose cooldown has passed.
 #
+# Sky events (solar_eclipse, blood_moon, aurora) are separate: each gets one roll per eligible day
+# or night with its own chance. They take no event slot, don't delay other events, and only one
+# runs at a time.
+#
 # Common keys: enabled, weight, duration [min, max], cooldown, announce (message, title,
 # subtitle; empty to skip), sounds (start / loop / end and event-specific ones).
 #
@@ -35,26 +39,37 @@ events:
   solar_eclipse:
     fog: {profile: storm, density: 0.36}
     enabled: true
-    weight: 1
-    duration: [3m, 5m]
-    cooldown: 6h
-    # Global, daytime only. Every player's sky and light darken over this time, stars come out,
-    # and at totality the moon covers the sun (the weather pack draws the corona).
-    darken: 40s
+    # A sky event, like the aurora: one roll per day at dawn (0–1800 ticks), outside the weighted
+    # pool. It lasts the whole day and ends at dusk; it takes no event slot and doesn't delay others.
+    # duration and weight are ignored.
+    daily-chance: 0.05
+    cooldown: 0s
+    # Global. The moon slides across the sun all morning, covers it around midday and leaves in the
+    # afternoon. totality: the share of the day the sun is fully hidden (0.25 = 2.5 minutes). The sky
+    # only darkens strongly near and during totality; the server darkens too, so monsters spawn and
+    # the undead stop burning, as at night.
+    totality: 0.25
     temperature: -4
-    announce: {message: "<gray>The sun is going dark…", title: "<dark_gray>Solar Eclipse", subtitle: "<gray>Monsters stir in the gloom"}
+    # Beds don't work while the sun is dark (set true to allow sleeping).
+    sleep: false
+    sleep-message: "<gray>You can't sleep while the sun is dark."
+    announce: {message: "<gray>The moon is creeping across the sun…", title: "<dark_gray>Solar Eclipse", subtitle: "<gray>Monsters stir in the gloom"}
     sounds:
       start: {key: "ucucraft_weather:eclipse.start", fallback: minecraft:block.beacon.deactivate, volume: 1.0, pitch: 1.0, category: ambient}
-      loop: {key: "ucucraft_weather:eclipse.ambient", fallback: minecraft:ambient.cave, volume: 0.8, pitch: 1.0, interval: 20s, category: ambient}
+      loop: {key: "ucucraft_weather:eclipse.ambient", fallback: minecraft:ambient.cave, volume: 0.8, pitch: 1.0, interval: 40s, category: ambient}
       totality: {key: "ucucraft_weather:eclipse.totality", fallback: minecraft:block.end_portal.spawn, volume: 0.8, pitch: 1.0, category: ambient}
       end: {key: "ucucraft_weather:eclipse.end", fallback: minecraft:block.beacon.activate, volume: 0.9, pitch: 1.0, category: ambient}
-    # Hostile mobs appear near exposed players, protected from burning, and get stronger.
+    # While the sky is dark, extra hostile mobs come for players near the surface, protected from
+    # burning and stronger. sea-types spawn in open water next to ships and swimmers. cap: most of
+    # them alive within 48 blocks of a player.
     mobs:
       enabled: true
-      interval: 20s
+      interval: 15s
       per-player: 2
+      cap: 8
       distance: [16, 32]
       types: [ZOMBIE, SKELETON, SPIDER, HUSK, STRAY]
+      sea-types: [DROWNED]
       effects: [{type: strength, amplifier: 0}, {type: speed, amplifier: 0}, {type: fire_resistance, amplifier: 0}]
       # Effects also apply to hostile mobs spawning naturally during the eclipse.
       buff-natural: true
@@ -136,12 +151,15 @@ events:
     weight: 1
     duration: [10m, 20m]
     cooldown: 2h
-    radius: 1500
+    # A local anomaly around one place, and only on ground of these belts: it stops at the radius
+    # and at a climate border. Inside, heat shimmer and drifting ash under open sky (particles 0–3).
+    radius: 900
     temperature: 9
     belts: [cool_temperate, temperate, warm_temperate, subtropical, tropical]
+    particles: 1
     # A pale heat haze on the horizon.
     fog: {profile: haze, density: 0.35}
-    announce: {message: "<gold>A heat wave settles over the land.", title: "", subtitle: ""}
+    announce: {message: "<gold>A heat wave settles over the land.", leave: "<gray>You leave the heat wave behind.", title: "", subtitle: ""}
     sounds:
       start: {key: "ucucraft_weather:heat_wave.start", fallback: minecraft:block.fire.ambient, volume: 1.0, pitch: 1.0, category: ambient}
 
@@ -150,11 +168,13 @@ events:
     weight: 1
     duration: [10m, 20m]
     cooldown: 2h
-    radius: 1500
+    # Local, like the heat wave. Inside, snowflakes and frosty breath under open sky.
+    radius: 900
     temperature: -12
     belts: [subarctic, boreal, cool_temperate, temperate, warm_temperate]
+    particles: 1
     fog: {profile: snow_haze, density: 0.3}
-    announce: {message: "<aqua>A bitter cold snap sweeps in.", title: "", subtitle: ""}
+    announce: {message: "<aqua>A bitter cold snap sweeps in.", leave: "<gray>You leave the cold snap behind.", title: "", subtitle: ""}
     sounds:
       start: {key: "ucucraft_weather:cold_snap.start", fallback: minecraft:block.powder_snow.step, volume: 1.0, pitch: 1.0, category: ambient}
 
@@ -195,19 +215,68 @@ events:
     sounds:
       loop: {key: "ucucraft_weather:aurora.shimmer", fallback: minecraft:block.amethyst_block.chime, volume: 0.7, pitch: 1.0, interval: 9s, category: ambient}
 
+  blood_moon:
+    fog: {profile: blood, density: 0.22}
+    enabled: true
+    # A sky event: one roll per eligible night as night falls (12500–14500 ticks), outside the
+    # weighted pool. It lasts the whole night and ends at sunrise. The blood moon rolls before the
+    # aurora, and only one sky event runs at a time. duration and weight are ignored.
+    nightly-chance: 0.35
+    # Moon phases it can happen on (empty: every night). Real blood moons are full moons.
+    moon-phases: [full_moon]
+    cooldown: 0s
+    # Global. The moon turns red (the pack draws it), the night sky and moonlight follow, natural
+    # night spawns are buffed and extra monsters come for players. They spawn as natural mobs, so
+    # UCUCraft Mobs dresses them from its blood_moon pool. Beds don't work.
+    sleep: false
+    sleep-message: "<red>The blood moon keeps you awake."
+    temperature: 0
+    announce: {message: "<dark_red>The moon rises red…", title: "<dark_red>Blood Moon", subtitle: "<red>The dead walk tonight"}
+    sounds:
+      start: {key: "ucucraft_weather:blood_moon.start", fallback: minecraft:event.raid.horn, volume: 0.9, pitch: 0.8, category: hostile}
+      loop: {key: "ucucraft_weather:blood_moon.ambient", fallback: minecraft:ambient.crimson_forest.mood, volume: 0.8, pitch: 0.7, interval: 45s, category: ambient}
+      end: {key: "ucucraft_weather:blood_moon.end", fallback: minecraft:block.respawn_anchor.deplete, volume: 0.8, pitch: 0.8, category: ambient}
+    mobs:
+      enabled: true
+      interval: 20s
+      per-player: 3
+      cap: 12
+      distance: [18, 36]
+      types: [ZOMBIE, SKELETON, SPIDER, CREEPER, ZOMBIE_VILLAGER, WITCH]
+      sea-types: [DROWNED]
+      effects: [{type: strength, amplifier: 0}, {type: speed, amplifier: 0}]
+      buff-natural: true
+
   meteor_shower:
     fog: {profile: mist, density: 0.16}
     enabled: true
     weight: 1
     duration: [5m, 8m]
     cooldown: 3h
-    # Global, night only. Glowing meteors cross every player's sky; now and then one lands near a player.
+    # Global, night only: it starts between 13000 and 20000 ticks, is cut short at dawn and thins
+    # out toward it. Glowing meteors cross every player's sky; now and then one lands near a player.
     streaks-per-second: 1.5
+    # Size of the sky meteors in blocks (each varies by ±30%).
+    streak-size: 2.0
     impacts:
-      explosion-power: 4
-      chance-per-minute: 0.15
+      chance-per-minute: 0.3
       distance: [36, 96]
+      size: 4.5
+      explosion-power: 4
+      # A rare great meteor: half again as big, a stronger blast that sets the crater alight.
+      big-chance: 0.15
+      big-explosion-power: 6
       damage: 0
+      # A meteorite of real blocks in the crater: the core in a lump of rock. Only where the blast
+      # carved the ground (not on protected land). false: a smouldering lump for a minute instead.
+      meteorite:
+        enabled: true
+        core: MAGMA_BLOCK
+        rock:
+          - {material: BLACKSTONE, weight: 5}
+          - {material: BASALT, weight: 3}
+          - {material: MAGMA_BLOCK, weight: 2}
+          - {material: GILDED_BLACKSTONE, weight: 0.5}
       loot:
         - {material: IRON_NUGGET, amount: [3, 9], weight: 6}
         - {material: GOLD_NUGGET, amount: [2, 6], weight: 3}
@@ -217,7 +286,8 @@ events:
     sounds:
       loop: {key: "ucucraft_weather:meteor.ambient", fallback: minecraft:ambient.soul_sand_valley.mood, volume: 0.5, pitch: 1.0, interval: 7s, category: ambient}
       whoosh: {key: "ucucraft_weather:meteor.whoosh", fallback: minecraft:entity.breeze.shoot, volume: 0.7, pitch: 1.0, range: 480, category: ambient}
-      impact: {key: "ucucraft_weather:meteor.impact", fallback: minecraft:entity.generic.explode, volume: 1.0, pitch: 1.0, range: 540}
+      boom: {key: "ucucraft_weather:meteor.boom", fallback: minecraft:entity.firework_rocket.large_blast_far, volume: 1.0, pitch: 0.5, range: 560}
+      impact: {key: "ucucraft_weather:meteor.impact", fallback: minecraft:entity.generic.explode, volume: 1.0, pitch: 1.0, range: 640}
 
   earthquake:
     fog: {profile: haze, density: 0.42}

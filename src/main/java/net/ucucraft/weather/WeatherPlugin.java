@@ -53,7 +53,7 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
             Math.clamp(settings.events.getInt("events.aurora.curtains.count", PackBuilder.AURORA_PANELS),
                 1, PackBuilder.MAX_AURORA_PANELS));
         if (!fx.sky().active())
-            getLogger().warning("The fog and sky data pack is not loaded, so fog, eclipse and aurora skies are off. "
+            getLogger().warning("The fog and sky data pack is not loaded, so fog, eclipse, blood moon and aurora skies are off. "
                 + "Restart the server once (the plugin's bootstrap registers it before worlds load).");
         players = new PlayerWeather(service, new NamespacedKey(this, "wind"));
         growth = new GrowthListener(service);
@@ -80,6 +80,8 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
             getLogger().info("PlaceholderAPI placeholders registered (%ucweather_...%).");
         }
         service.loadWorlds();
+        // The server-side eclipse darkness; also resets a clock left dark by a crash.
+        if (WeatherBootstrap.loadedLayout() != null) service.events().clock(net.ucucraft.weather.fx.EventClock.find(getLogger()));
         for (var w : service.worlds())
             if (w.world.getFullTime() > FxTimeline.BASE - 50_000_000L)
                 getLogger().warning(w.world.getName() + " is close to the clock range used for per-player fog (full time "

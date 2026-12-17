@@ -123,6 +123,7 @@ fog:
     sand:      {color: "#C99A55", distance: [6, 72], sky: "#C8A06A", clouds: "#D8B07A", light: "#FFD9A0", darkness: 0.2,
                 particle: {particle: DUST, color: "#D9B26F", size: 1.5, count: 40, spread: 9, height: 3}}
     haze:      {color: "#E8D9B8", distance: [60, 260], sky: "#D8CCB0"}
+    blood:     {color: "#4A1012", distance: [40, 240], sky: "#3A0A0C", light: "#FF5A48"}
   # Persistent fog by biome key: profile and density 0..1, scaled by the season's fog multiplier.
   biomes:
     minecraft:pale_garden: {profile: pale, density: 0.85}
@@ -150,11 +151,12 @@ fog:
   rain-mist: 0.35
   storm-profile: storm
 
-# Event skies for each player: the eclipse darkening and its corona, the aurora's violet night.
+# Event skies for each player: the eclipse darkening and its corona, the blood moon's red night,
+# the aurora's violet night.
 sky:
   enabled: true
 
-# The weather resource pack: eclipse corona, aurora curtains, tsunami wave, eruption plume and
+# The weather resource pack: eclipse moon and corona, blood moon, aurora curtains, tsunami wave, eruption plume and
 # the custom sounds. Built at startup (a copy is written to UcucraftWeather-Pack.zip for merging
 # into another pack) and offered on join next to other packs. Players without it still get real
 # fog and skies, with particles and vanilla sounds instead of models and custom sounds.

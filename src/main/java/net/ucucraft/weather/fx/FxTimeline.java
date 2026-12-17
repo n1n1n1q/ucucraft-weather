@@ -21,6 +21,12 @@ import java.util.function.IntFunction;
  * day-night multipliers still darken fog at night. {@code fx_post} runs after it, for values the
  * day timeline would override: the sun angle (eclipse) and the night sky tint (aurora).
  *
+ * <p>A third timeline, {@code fx_server}, follows the plugin's own paused clock
+ * ({@link #EVENT_CLOCK}) instead of the overworld clock. It carries the server-side gameplay
+ * values of a sky event: during an eclipse the server darkens the sky light level and lets
+ * monsters walk in the shade of the moon, so natural spawning works as at night. The plugin moves
+ * that clock to the level of the running eclipse ({@link #serverTicks}).
+ *
  * <p>Pure Java (Gson only): the bootstrap writes the datapack with it before the server loads,
  * and the plugin maps looks to clock offsets with the same layout.
  */
@@ -32,9 +38,15 @@ public final class FxTimeline {
     public static final long BASE = 8_000L * PERIOD;
     /** Ticks per slot: reserved span for one look. */
     public static final long SLOT = 2 * PERIOD;
-    public static final int ECLIPSE_LEVELS = 10, AURORA_LEVELS = 6;
+    public static final int ECLIPSE_LEVELS = 10, AURORA_LEVELS = 6, BLOOD_LEVELS = 6;
     /** Eclipse levels from here on are totality: the sun hides behind the moon. */
     public static final int TOTALITY = 9;
+    /** The plugin's world clock for server-side event values; paused at {@link #serverTicks}. */
+    public static final String EVENT_CLOCK = NAMESPACE + ":events";
+    /** Ticks of the event clock between two eclipse levels. */
+    public static final int SERVER_STEP = 1000;
+    /** From this eclipse level on, undead no longer burn in the dimmed sunlight. */
+    public static final int SHADE = 6;
     /** Data pack format of Minecraft 26.4. */
     public static final int DATA_FORMAT = 129;
 
@@ -62,7 +74,7 @@ public final class FxTimeline {
         }
 
         public int slots() {
-            return fogKeys.size() * levels + ECLIPSE_LEVELS + AURORA_LEVELS;
+            return fogKeys.size() * levels + ECLIPSE_LEVELS + AURORA_LEVELS + BLOOD_LEVELS;
         }
 
         /** Slot of a fog profile at a level 1..levels, or -1 for an unknown profile. */
@@ -79,10 +91,20 @@ public final class FxTimeline {
             return fogKeys.size() * levels + ECLIPSE_LEVELS + Math.clamp(level, 1, AURORA_LEVELS) - 1;
         }
 
+        public int bloodSlot(int level) {
+            return fogKeys.size() * levels + ECLIPSE_LEVELS + AURORA_LEVELS + Math.clamp(level, 1, BLOOD_LEVELS) - 1;
+        }
+
         /** Density 0..1 to a level 0..levels (0 means no fog). */
         public int fogLevel(double density) {
             return (int) Math.round(Math.clamp(density, 0, 1) * levels);
         }
+    }
+
+    /** Event clock time for an eclipse level 0..ECLIPSE_LEVELS (0: no server-side change). */
+    public static long serverTicks(int eclipseLevel) {
+        int level = Math.clamp(eclipseLevel, 0, ECLIPSE_LEVELS);
+        return level == 0 ? 0 : (long) level * SERVER_STEP + SERVER_STEP / 2;
     }
 
     /** Equivalent time inside a look, preserving the local day and vanilla lunar phase. */
@@ -97,15 +119,20 @@ public final class FxTimeline {
     private final Layout layout;
     private final Map<String, FogLook> looks;
 
-    private final SkyMist eclipseMist, auroraMist;
+    private final SkyMist eclipseMist, auroraMist, bloodMist;
 
     public FxTimeline(List<FogLook> fogs, int levels) {
         this(fogs, levels, null, null);
     }
 
     public FxTimeline(List<FogLook> fogs, int levels, SkyMist eclipseMist, SkyMist auroraMist) {
+        this(fogs, levels, eclipseMist, auroraMist, null);
+    }
+
+    public FxTimeline(List<FogLook> fogs, int levels, SkyMist eclipseMist, SkyMist auroraMist, SkyMist bloodMist) {
         this.eclipseMist = eclipseMist;
         this.auroraMist = auroraMist;
+        this.bloodMist = bloodMist;
         var map = new LinkedHashMap<String, FogLook>();
         for (FogLook f : fogs) map.put(f.key(), f);
         this.looks = Collections.unmodifiableMap(map);
@@ -154,8 +181,13 @@ public final class FxTimeline {
         return s >= 0 && s < AURORA_LEVELS ? s + 1 : 0;
     }
 
+    private int bloodLevel(int slot) {
+        int s = slot - layout.fogKeys().size() * layout.levels() - ECLIPSE_LEVELS - AURORA_LEVELS;
+        return s >= 0 && s < BLOOD_LEVELS ? s + 1 : 0;
+    }
+
     private SkyMist skyMist(int slot) {
-        return eclipseLevel(slot) > 0 ? eclipseMist : auroraLevel(slot) > 0 ? auroraMist : null;
+        return eclipseLevel(slot) > 0 ? eclipseMist : auroraLevel(slot) > 0 ? auroraMist : bloodLevel(slot) > 0 ? bloodMist : null;
     }
 
     private FogLook distanceLook(int slot) {
@@ -166,7 +198,7 @@ public final class FxTimeline {
     private double distanceDensity(int slot) {
         SkyMist mist = skyMist(slot);
         return mist == null ? fogDensity(slot) : mist.peak() * Math.max(eclipseLevel(slot) / (double) ECLIPSE_LEVELS,
-            auroraLevel(slot) / (double) AURORA_LEVELS);
+            Math.max(auroraLevel(slot) / (double) AURORA_LEVELS, bloodLevel(slot) / (double) BLOOD_LEVELS));
     }
 
     /** Fog end distance of a profile at density d: geometric from far to near. */
@@ -213,10 +245,13 @@ public final class FxTimeline {
         values.add("minecraft:moon");
         values.add("minecraft:early_game");
         values.add(NAMESPACE + ":fx_post");
+        values.add(NAMESPACE + ":fx_server");
         tag.add("values", values);
         out.put("data/minecraft/tags/timeline/in_overworld.json", gson.toJson(tag));
         out.put("data/" + NAMESPACE + "/timeline/fx_pre.json", gson.toJson(pre()));
         out.put("data/" + NAMESPACE + "/timeline/fx_post.json", gson.toJson(post()));
+        out.put("data/" + NAMESPACE + "/world_clock/events.json", "{}");
+        out.put("data/" + NAMESPACE + "/timeline/fx_server.json", gson.toJson(server()));
         return out;
     }
 
@@ -256,7 +291,8 @@ public final class FxTimeline {
         tracks.put("minecraft:visual/cloud_color", track("multiply", "#ffffffff", slot -> {
             FogLook f = fogAt(slot);
             if (f != null && f.clouds() != null) return "#ff" + hex(lerpRgb(0xFFFFFF, f.clouds(), fogDensity(slot)));
-            int e = eclipseLevel(slot);
+            int e = eclipseLevel(slot), b = bloodLevel(slot);
+            if (b > 0) return "#ff" + hex(lerpRgb(0xFFFFFF, 0xB0484A, b / (double) BLOOD_LEVELS));
             return e > 0 ? "#ff" + hex(lerpRgb(0xFFFFFF, 0x1A1C26, e / (double) ECLIPSE_LEVELS)) : null;
         }));
         tracks.put("minecraft:visual/sky_light_color", track("alpha_blend", "#00000000", slot -> {
@@ -282,28 +318,65 @@ public final class FxTimeline {
         var tracks = new LinkedHashMap<String, JsonObject>();
         // Totality reserves the sun position for the eclipse-only corona display.
         tracks.put("minecraft:visual/sun_angle", track("add", 0f, slot -> eclipseLevel(slot) >= TOTALITY ? 180f : null));
-        // Aurora: a dark blue sky, faint green ground light and brighter stars. After day, so night does not erase it.
+        // After day, so night does not erase them. Aurora: a dark blue sky, faint green ground light
+        // and brighter stars. Blood moon: a deep red night and red moonlight on the ground.
         tracks.put("minecraft:visual/sky_color", track("alpha_blend", "#00000000", slot -> {
-            int a = auroraLevel(slot);
-            return a > 0 ? argb(0.52 * a / AURORA_LEVELS, 0x101B34) : null;
+            int a = auroraLevel(slot), b = bloodLevel(slot);
+            return a > 0 ? argb(0.52 * a / AURORA_LEVELS, 0x101B34) : b > 0 ? argb(0.62 * b / BLOOD_LEVELS, 0x3C0709) : null;
         }));
         tracks.put("minecraft:visual/fog_color", track("alpha_blend", "#00000000", slot -> {
-            int a = auroraLevel(slot);
-            return a > 0 ? argb(0.42 * a / AURORA_LEVELS, 0x1C3A42) : null;
+            int a = auroraLevel(slot), b = bloodLevel(slot);
+            return a > 0 ? argb(0.42 * a / AURORA_LEVELS, 0x1C3A42) : b > 0 ? argb(0.58 * b / BLOOD_LEVELS, 0x521012) : null;
         }));
         tracks.put("minecraft:visual/sky_light_color", track("alpha_blend", "#00000000", slot -> {
-            int a = auroraLevel(slot);
-            return a > 0 ? argb(0.45 * a / AURORA_LEVELS, 0xA6E6DA) : null;
+            int a = auroraLevel(slot), b = bloodLevel(slot);
+            return a > 0 ? argb(0.45 * a / AURORA_LEVELS, 0xA6E6DA) : b > 0 ? argb(0.62 * b / BLOOD_LEVELS, 0xFF4A3A) : null;
         }));
         tracks.put("minecraft:visual/sky_light_factor", track("multiply", 1f, slot -> {
-            int a = auroraLevel(slot);
-            return a > 0 ? round2(1 + 0.16 * a / AURORA_LEVELS) : null;
+            int a = auroraLevel(slot), b = bloodLevel(slot);
+            return a > 0 ? round2(1 + 0.16 * a / AURORA_LEVELS) : b > 0 ? round2(1 + 0.22 * b / BLOOD_LEVELS) : null;
         }));
         tracks.put("minecraft:visual/star_brightness", track("maximum", 0f, slot -> {
             int a = auroraLevel(slot);
             return a > 0 ? round2(0.50 + 0.22 * a / AURORA_LEVELS) : null;
         }));
         return timeline(tracks);
+    }
+
+    /** Gameplay values on the event clock: the eclipse darkens the server's sky light and shades the undead. */
+    private JsonObject server() {
+        var tracks = new LinkedHashMap<String, JsonObject>();
+        tracks.put("minecraft:gameplay/sky_light_level", serverTrack("multiply", 1f,
+            level -> round2(1 - 0.7333 * level / ECLIPSE_LEVELS)));
+        tracks.put("minecraft:gameplay/monsters_burn", serverTrack("and", true, level -> level < SHADE));
+        JsonObject t = timeline(tracks);
+        t.addProperty("clock", EVENT_CLOCK);
+        return t;
+    }
+
+    private static JsonObject serverTrack(String modifier, Object neutral, IntFunction<Object> value) {
+        JsonArray keys = new JsonArray();
+        Object previous = null;
+        for (int level = 0; level <= ECLIPSE_LEVELS + 1; level++) {
+            Object v = level == 0 || level > ECLIPSE_LEVELS ? neutral : value.apply(level);
+            if (v.equals(previous)) continue;
+            JsonObject k = new JsonObject();
+            k.addProperty("ticks", level * SERVER_STEP);
+            value(k, v);
+            keys.add(k);
+            previous = v;
+        }
+        JsonObject t = new JsonObject();
+        t.addProperty("ease", "constant");
+        t.addProperty("modifier", modifier);
+        t.add("keyframes", keys);
+        return t;
+    }
+
+    private static void value(JsonObject key, Object v) {
+        if (v instanceof Number n) key.addProperty("value", n);
+        else if (v instanceof Boolean b) key.addProperty("value", b);
+        else key.addProperty("value", v.toString());
     }
 
     private static JsonObject timeline(Map<String, JsonObject> tracks) {
@@ -328,8 +401,7 @@ public final class FxTimeline {
             long ticks = slot < 0 ? 0 : BASE + slot * SLOT;
             JsonObject k = new JsonObject();
             k.addProperty("ticks", (int) ticks);
-            if (v instanceof Number n) k.addProperty("value", n);
-            else k.addProperty("value", v.toString());
+            value(k, v);
             keys.add(k);
             previous = v;
         }
@@ -351,7 +423,7 @@ public final class FxTimeline {
         return String.format(Locale.ROOT, "%06x", rgb & 0xFFFFFF);
     }
 
-    static int lerpRgb(int from, int to, double t) {
+    public static int lerpRgb(int from, int to, double t) {
         int r = (int) Math.round(((from >> 16) & 255) + (((to >> 16) & 255) - ((from >> 16) & 255)) * t);
         int g = (int) Math.round(((from >> 8) & 255) + (((to >> 8) & 255) - ((from >> 8) & 255)) * t);
         int b = (int) Math.round((from & 255) + ((to & 255) - (from & 255)) * t);

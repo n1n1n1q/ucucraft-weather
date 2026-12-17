@@ -5,6 +5,7 @@ import java.util.logging.Logger;
 import java.util.random.RandomGenerator;
 import net.ucucraft.weather.WeatherService;
 import net.ucucraft.weather.event.ActiveEvent;
+import net.ucucraft.weather.event.CelestialType;
 import net.ucucraft.weather.event.EventType;
 import net.ucucraft.weather.fx.Displays;
 import net.ucucraft.weather.fx.PackBuilder;
@@ -28,8 +29,7 @@ import org.joml.Vector3f;
  * light arcing across the northern sky, swaying slowly; others see translucent ribbons.
  */
 public final class Aurora extends ActiveEvent {
-    public static final class Type extends EventType {
-        public final double nightlyChance;
+    public static final class Type extends CelestialType {
         final double distance, width, tall;
         final double[] height;
         final int curtains;
@@ -38,8 +38,7 @@ public final class Aurora extends ActiveEvent {
         final List<EffectSpec> effects;
 
         public Type(String key, ConfigurationSection c, Logger log) {
-            super(key, c, log);
-            nightlyChance = Shapes.clamp01(c.getDouble("nightly-chance", 0.85));
+            super(key, c, log, "nightly-chance", 0.85, false);
             height = Specs.range(c.get("height"), 115);
             curtains = Math.clamp(c.getInt("curtains.count", PackBuilder.AURORA_PANELS), 1, PackBuilder.MAX_AURORA_PANELS);
             distance = Math.clamp(c.getDouble("curtains.distance", 160), 30, 320);
@@ -60,10 +59,21 @@ public final class Aurora extends ActiveEvent {
             return t >= 13000 && t < 22500;
         }
 
-        @Override
         /** Every night is a candidate; the lights cover the configured belts whoever is out to see them. */
-        public Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random) {
-            return night(world) ? new Target(null) : null;
+        @Override public boolean rollWindow(WorldWeather w) {
+            return night(w) && w.world.getTime() < 22_200;
+        }
+
+        @Override public boolean inPeriod(WorldWeather w) {
+            return night(w);
+        }
+
+        @Override public long ticksLeft(WorldWeather w) {
+            return 22_500 - w.world.getTime();
+        }
+
+        @Override public String per() {
+            return "per eligible night";
         }
 
         @Override

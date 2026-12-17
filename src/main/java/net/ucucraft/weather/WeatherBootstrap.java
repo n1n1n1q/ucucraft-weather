@@ -45,7 +45,8 @@ public final class WeatherBootstrap implements PluginBootstrap {
             var events = config(data, "events.yml");
             boolean fog = config.getBoolean("fog.enabled", true);
             var timeline = new FxTimeline(looks, FxConfig.levels(config.getConfigurationSection("fog")),
-                fog ? skyMist(events, "solar_eclipse") : null, fog ? skyMist(events, "aurora") : null);
+                fog ? skyMist(events, "solar_eclipse") : null, fog ? skyMist(events, "aurora") : null,
+                fog ? skyMist(events, "blood_moon") : null);
             write(pack, timeline);
             loaded = timeline.layout();
             context.getLifecycleManager().registerEventHandler(LifecycleEvents.DATAPACK_DISCOVERY, event -> {
@@ -66,18 +67,24 @@ public final class WeatherBootstrap implements PluginBootstrap {
     private static FxTimeline.SkyMist skyMist(YamlConfiguration events, String event) {
         String path = "events." + event + ".fog.";
         // Give the upper arc room above the horizon without changing haze in ordinary weather.
+        // Keep the eclipse moon, corona and blood moon (64 blocks out) clear of the mist.
         double minEnd = event.equals("aurora")
-            ? 2.8 * Math.clamp(events.getDouble("events.aurora.curtains.distance", 160), 30, 320) : 0;
-        return new FxTimeline.SkyMist(events.getString(path + "profile"), Math.clamp(events.getDouble(path + "density"), 0, 1), minEnd);
+            ? 2.8 * Math.clamp(events.getDouble("events.aurora.curtains.distance", 160), 30, 320) : 160;
+        String profile = events.getString(path + "profile");
+        if (profile == null) return null;
+        return new FxTimeline.SkyMist(profile, Math.clamp(events.getDouble(path + "density"), 0, 1), minEnd);
     }
 
     /** Config from the data folder, with the bundled file for missing keys (or alone on first start). */
     private static YamlConfiguration config(Path data, String name) throws IOException {
         var config = new YamlConfiguration();
+        YamlConfiguration bundled = null;
         try (InputStream in = WeatherBootstrap.class.getResourceAsStream("/" + name)) {
-            if (in != null) config.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
+            if (in != null) config.setDefaults(bundled = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
         }
         Path file = data.resolve(name);
+        // On the first start there is no file yet. Sections read from defaults alone come back empty, so use the bundled file.
+        if (!Files.isRegularFile(file) && bundled != null) return bundled;
         if (Files.isRegularFile(file)) {
             try {
                 config.load(file.toFile());

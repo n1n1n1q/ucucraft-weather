@@ -1,108 +1,116 @@
 package net.ucucraft.weather.events;
 
-import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Logger;
-import java.util.random.RandomGenerator;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.ucucraft.weather.WeatherService;
 import net.ucucraft.weather.event.ActiveEvent;
-import net.ucucraft.weather.event.EventManager;
+import net.ucucraft.weather.event.CelestialType;
 import net.ucucraft.weather.event.EventType;
 import net.ucucraft.weather.fx.FxTimeline;
 import net.ucucraft.weather.fx.SkyFx;
-import net.ucucraft.weather.model.Shapes;
-import net.ucucraft.weather.util.Specs;
-import net.ucucraft.weather.util.Specs.EffectSpec;
 import net.ucucraft.weather.util.Specs.SoundSpec;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
-import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.EntityType;
-import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.player.PlayerBedEnterEvent;
 
 /**
- * World-wide, daytime only. The sky and the light darken for every player in the world (their
- * own sky, through SkyFx), stars come out, and at totality the sun slips behind the moon: the
- * eclipse-only corona model follows the sun. Hostile mobs appear near exposed players with buffs; natural spawns are buffed.
+ * World-wide, for one whole day. Like the aurora it gets one roll per day (at dawn), outside the
+ * weighted pool, and ends at dusk. The moon slides across the square sun all morning (the pack
+ * draws it in front of the sun), covers it at midday and leaves in the afternoon. The sky stays
+ * nearly bright until most of the sun is hidden, then falls dark for totality: stars come out and
+ * the corona shows. The server darkens with it through the event clock, so monsters spawn and the
+ * undead stop burning; extra buffed mobs also come for players on land and at sea.
  */
 public final class SolarEclipse extends ActiveEvent {
-    public static final class Type extends EventType {
-        final long darkenTicks;
-        final double temperature;
-        final boolean mobs, buffNatural;
-        final long mobInterval;
-        final int perPlayer;
-        final double[] distance;
-        final List<EntityType> mobTypes = new ArrayList<>();
-        final List<EffectSpec> effects;
-        final SoundSpec totality;
+    /** Darkness at the very end of the partial phase; totality jumps to 1. Keep below TOTALITY / 10. */
+    static final double PARTIAL_DARKNESS = 0.78;
+
+    public static final class Type extends CelestialType {
+        final double totality, temperature;
+        final boolean sleep;
+        final String sleepMessage;
+        final EventMobs.Spec mobs;
+        final SoundSpec totalitySound;
 
         public Type(String key, ConfigurationSection c, Logger log) {
-            super(key, c, log);
-            darkenTicks = Math.max(20, Specs.duration(c, "darken", 40_000) / 50);
+            super(key, c, log, "daily-chance", 0.05, true);
+            totality = Math.clamp(c.getDouble("totality", 0.2), 0.02, 0.8);
             temperature = c.getDouble("temperature", -4);
-            mobs = c.getBoolean("mobs.enabled", true);
-            buffNatural = c.getBoolean("mobs.buff-natural", true);
-            mobInterval = Math.max(EventManager.TICK, Specs.duration(c, "mobs.interval", 20_000) / 50);
-            perPlayer = Math.max(0, c.getInt("mobs.per-player", 2));
-            distance = Specs.range(c.get("mobs.distance"), 24);
-            for (String name : c.getStringList("mobs.types")) {
-                try {
-                    EntityType t = EntityType.valueOf(name.toUpperCase(Locale.ROOT));
-                    if (t.isAlive() && t.isSpawnable()) mobTypes.add(t);
-                    else log.warning("events." + key + ".mobs: " + name + " cannot be spawned");
-                } catch (IllegalArgumentException e) {
-                    log.warning("events." + key + ".mobs: unknown entity " + name);
-                }
-            }
-            effects = effects("mobs.effects", log);
-            totality = sound("totality", log);
+            sleep = c.getBoolean("sleep", false);
+            sleepMessage = c.getString("sleep-message", "<gray>You can't sleep while the sun is dark.");
+            mobs = EventMobs.Spec.read(key, c, effects("mobs.effects", log), log);
+            totalitySound = sound("totality", log);
         }
 
-        @Override
-        public Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random) {
-            long t = world.world.getTime();
-            return t >= 1000 && t <= 9000 ? new Target(null) : null;     // morning to mid-afternoon
+        /** Rolls at dawn: in the first 1800 ticks of the day. */
+        @Override public boolean rollWindow(WorldWeather w) {
+            return timeOfDay(w) < 1800;
+        }
+
+        /** Forced starts need at least 1000 ticks of daylight left. */
+        @Override public boolean inPeriod(WorldWeather w) {
+            return timeOfDay(w) < 11_000;
+        }
+
+        /** Ends at dusk. */
+        @Override public long ticksLeft(WorldWeather w) {
+            return 12_000 - timeOfDay(w);
+        }
+
+        @Override public String per() {
+            return "per day";
         }
 
         @Override
         public boolean suitableAt(WeatherService service, WorldWeather world, Location at) {
-            long t = world.world.getTime();
-            return t >= 1000 && t <= 9000;
+            return timeOfDay(world) < 12_500;
         }
 
         @Override
-        public Target forcedTarget(WeatherService service, WorldWeather world, Location at) {
-            return new Target(null);
-        }
-
-        @Override
-        public ActiveEvent create(WeatherService service, WorldWeather world, Target target, long durationTicks) {
+        public ActiveEvent create(WeatherService service, WorldWeather world, EventType.Target target, long durationTicks) {
             return new SolarEclipse(this, service, world, durationTicks);
         }
     }
 
     private final Type type;
-    private final NamespacedKey mark;
-    private long nextMobs;
+    private final EventMobs mobs;
     private boolean total;
 
     SolarEclipse(Type type, WeatherService service, WorldWeather weather, long durationTicks) {
         super(type, service, weather, null, 0, durationTicks);
         this.type = type;
-        this.mark = new NamespacedKey("ucucraftweather", "eclipse_mob");
-        this.nextMobs = type.darkenTicks;
+        this.mobs = new EventMobs(type.mobs, new NamespacedKey("ucucraftweather", "eclipse_mob"),
+            CreatureSpawnEvent.SpawnReason.CUSTOM, 0);
     }
 
-    /** 0..1 darkness: ramps over darkenTicks at both ends. */
-    private double darkness() {
-        double d = Math.min(type.darkenTicks, durationTicks / 2.0);
-        return Math.min(Shapes.smoothstep(0, d, age), 1 - Shapes.smoothstep(durationTicks - d, durationTicks, age));
+    /** Where the moon is: −1 at first contact, 0 centred on the sun (totality), +1 at last contact. */
+    double moon() {
+        return moon(age / (double) Math.max(1, durationTicks), type.totality);
+    }
+
+    static double moon(double progress, double totality) {
+        double half = (1 - totality) / 2, p = Math.clamp(progress, 0, 1);
+        if (p < half) return -(1 - p / half);
+        if (p > 1 - half) return (p - (1 - half)) / half;
+        return 0;
+    }
+
+    /** Sky darkness 0..1 from how much of the sun is hidden: little until the last sliver, then night. */
+    static double darkness(double moon) {
+        double coverage = 1 - Math.min(1, Math.abs(moon));
+        return coverage >= 1 ? 1 : PARTIAL_DARKNESS * Math.pow(coverage, 2.6);
+    }
+
+    double darkness() {
+        return darkness(moon());
+    }
+
+    @Override public boolean finished() {
+        return super.finished() || !type.suitableAt(service, weather, null);
     }
 
     @Override
@@ -114,9 +122,21 @@ public final class SolarEclipse extends ActiveEvent {
         return darkness();
     }
 
+    @Override public void mapInfo(java.util.Map<String, Object> out) {
+        out.put("moon", Math.round(moon() * 1000) / 1000.0);
+    }
+
     @Override
     public SkyFx.Look sky(Player p) {
-        return new SkyFx.Look(SkyFx.Look.Kind.ECLIPSE, darkness());
+        double moon = moon();
+        // Keep a faint look while the moon is on the sun, so the moon is drawn from first contact.
+        return Math.abs(moon) >= 1 ? null : new SkyFx.Look(SkyFx.Look.Kind.ECLIPSE, Math.max(0.021, darkness(moon)), moon);
+    }
+
+    @Override
+    public int serverEclipseLevel() {
+        double k = darkness();
+        return k < 0.05 ? 0 : (int) Math.ceil(k * FxTimeline.ECLIPSE_LEVELS);
     }
 
     @Override
@@ -125,51 +145,34 @@ public final class SolarEclipse extends ActiveEvent {
         boolean nowTotal = Math.ceil(k * FxTimeline.ECLIPSE_LEVELS) >= FxTimeline.TOTALITY;
         if (nowTotal != total) {
             total = nowTotal;
-            if (type.totality != null) for (Player p : world.getPlayers()) sound(type.totality, p, null);
+            if (type.totalitySound != null) for (Player p : world.getPlayers()) sound(type.totalitySound, p, null);
         }
-        if (type.mobs && age >= nextMobs && k > 0.8) {
-            nextMobs = age + type.mobInterval;
-            spawnMobs();
-        }
+        if (k > 0.5) mobs.tick(world, age, effectTicks());
     }
 
-    private void spawnMobs() {
-        if (type.mobTypes.isEmpty() || type.perPlayer == 0) return;
-        var random = ThreadLocalRandom.current();
-        for (Player p : world.getPlayers()) {
-            if (p.getGameMode() == org.bukkit.GameMode.SPECTATOR || p.getGameMode() == org.bukkit.GameMode.CREATIVE) continue;
-            Location at = p.getLocation();
-            if (at.getBlockY() < world.getHighestBlockYAt(at.getBlockX(), at.getBlockZ())) continue;
-            for (int i = 0; i < type.perPlayer; i++) {
-                double a = random.nextDouble(Math.PI * 2), d = Shapes.pick(random, type.distance);
-                int x = at.getBlockX() + (int) Math.round(Math.cos(a) * d), z = at.getBlockZ() + (int) Math.round(Math.sin(a) * d);
-                if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
-                Block ground = world.getHighestBlockAt(x, z);
-                if (!ground.getType().isSolid() || ground.isLiquid()) continue;
-                Location spawn = ground.getLocation().add(0.5, 1, 0.5);
-                EntityType t = type.mobTypes.get(random.nextInt(type.mobTypes.size()));
-                world.spawnEntity(spawn, t, CreatureSpawnEvent.SpawnReason.CUSTOM, e -> {
-                    if (e instanceof LivingEntity le) buff(le);
-                    e.getPersistentDataContainer().set(mark, org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
-                });
-            }
-        }
-    }
-
-    private void buff(LivingEntity mob) {
-        int ticks = (int) Math.min(Integer.MAX_VALUE, remainingTicks() + 200);
-        for (EffectSpec e : type.effects) e.apply(mob, ticks);
+    private int effectTicks() {
+        return (int) Math.min(Integer.MAX_VALUE, remainingTicks() + 200);
     }
 
     @Override
     public void onCreatureSpawn(CreatureSpawnEvent event) {
-        if (type.buffNatural && event.getEntity() instanceof Monster m
-                && event.getSpawnReason() != CreatureSpawnEvent.SpawnReason.CUSTOM && darkness() > 0.5)
-            buff(m);
+        if (darkness() > 0.4) mobs.onSpawn(event, effectTicks());
+    }
+
+    @Override
+    public void onBedEnter(PlayerBedEnterEvent event) {
+        if (type.sleep) return;
+        event.setCancelled(true);
+        if (!type.sleepMessage.isBlank()) event.getPlayer().sendActionBar(MiniMessage.miniMessage().deserialize(type.sleepMessage));
     }
 
     @Override
     public double temperature(double x, double z) {
         return type.temperature * darkness();
+    }
+
+    @Override
+    protected Location soundSource(Player p) {
+        return null;
     }
 }

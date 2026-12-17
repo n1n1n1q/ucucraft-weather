@@ -75,13 +75,19 @@ public final class DataStore {
         dirty = true;
     }
 
-    public long auroraNight(String world) {
-        return yaml.getLong("worlds." + world + ".aurora-night", Long.MIN_VALUE);
+    /** The day or night (world day number) a sky event last rolled in a world. */
+    public long rolled(String world, String event) {
+        return yaml.getLong(rollPath(world, event), Long.MIN_VALUE);
     }
 
-    public void auroraNight(String world, long night) {
-        yaml.set("worlds." + world + ".aurora-night", night);
+    public void rolled(String world, String event, long period) {
+        yaml.set(rollPath(world, event), period);
         dirty = true;
+    }
+
+    private static String rollPath(String world, String event) {
+        // Aurora kept its own key in earlier versions.
+        return "worlds." + world + (event.equals("aurora") ? ".aurora-night" : ".sky-rolls." + event);
     }
 
     public long lastEventEnd(String world) {

@@ -39,6 +39,7 @@ public final class EventManager implements Listener {
     private double chance;
     private int maxConcurrent;
     private long nextCheck, nextRegional;
+    private net.ucucraft.weather.fx.EventClock clock;
 
     public EventManager(WeatherService service, Logger log) {
         this.service = service;
@@ -66,9 +67,10 @@ public final class EventManager implements Listener {
                 case "heat_wave", "cold_snap" -> new TemperatureAnomaly.Type(key, c, log);
                 case "sandstorm" -> new Sandstorm.Type(key, c, log);
                 case "aurora" -> new Aurora.Type(key, c, log);
+                case "blood_moon" -> new BloodMoon.Type(key, c, log);
                 case "meteor_shower" -> new MeteorShower.Type(key, c, log);
                 default -> {
-                    log.warning("events." + key + ": unknown event (known: solar_eclipse, volcanic_eruption, tsunami, "
+                    log.warning("events." + key + ": unknown event (known: solar_eclipse, blood_moon, volcanic_eruption, tsunami, "
                         + "heat_wave, cold_snap, sandstorm, aurora, meteor_shower, earthquake)");
                     yield null;
                 }
@@ -77,6 +79,12 @@ public final class EventManager implements Listener {
         }
         types = loaded;
         nextCheck = nextRegional = 0;
+    }
+
+    /** The data pack's event clock, or null without the pack. Reset to 0 here. */
+    public void clock(net.ucucraft.weather.fx.EventClock clock) {
+        this.clock = clock;
+        applyClock();
     }
 
     public Collection<EventType> types() {
@@ -110,6 +118,7 @@ public final class EventManager implements Listener {
                 }
             }
         }
+        applyClock();
         long now = System.currentTimeMillis();
         if (schedulerEnabled && now >= nextRegional) {
             nextRegional = now + 1000;
@@ -118,7 +127,7 @@ public final class EventManager implements Listener {
         if (schedulerEnabled && now >= nextCheck) {
             nextCheck = now + checkInterval;
             for (WorldWeather w : service.worlds()) {
-                guarded("aurora", () -> maybeAurora(w, now));
+                guarded("sky events", () -> maybeCelestial(w, now));
                 guarded("natural events", () -> maybeStart(w, now));
             }
         }
@@ -137,9 +146,26 @@ public final class EventManager implements Listener {
 
     private record Roll(EventType type, RegionalSchedule rule) {}
 
+    /** The highest eclipse level of any world moves the shared event clock. */
+    private void applyClock() {
+        if (clock == null) return;
+        int level = 0;
+        for (var list : active.values()) for (ActiveEvent e : list) level = Math.max(level, e.serverEclipseLevel());
+        var worlds = Bukkit.getWorlds();
+        if (!worlds.isEmpty()) {
+            int target = level;
+            guarded("event clock", () -> clock.eclipse(worlds.getFirst(), target));
+        }
+    }
+
+    /** Events that take a slot: sky events don't count toward max-concurrent. */
+    private int ordinary(World world) {
+        return (int) active(world).stream().filter(e -> !e.celestial()).count();
+    }
+
     private void regional(WorldWeather w, long now) {
         String world = w.world.getName();
-        if (active(w.world).size() >= maxConcurrent || now - service.data().lastEventEnd(world) < minGap) return;
+        if (ordinary(w.world) >= maxConcurrent || now - service.data().lastEventEnd(world) < minGap) return;
         var rolls = new ArrayList<Roll>();
         for (EventType t : types.values()) {
             if (!t.enabled || running(w.world, t.key)) continue;
@@ -187,31 +213,39 @@ public final class EventManager implements Listener {
         return null;
     }
 
-    /** One roll per night, whether or not anyone is out to see it. A quiet sky doesn't delay other events. */
-    private void maybeAurora(WorldWeather w, long now) {
-        if (!(type("aurora") instanceof Aurora.Type aurora) || !aurora.enabled || !aurora.schedules.isEmpty() || !Aurora.Type.night(w)
-                || active(w.world).size() >= maxConcurrent || running(w.world, aurora.key)) return;
+    /**
+     * One roll per eligible day or night for each sky event, whether or not anyone is out to see
+     * it. A quiet sky doesn't delay other events. Only one sky event runs at a time; the blood moon
+     * rolls before the aurora.
+     */
+    private void maybeCelestial(WorldWeather w, long now) {
+        if (active(w.world).stream().anyMatch(ActiveEvent::celestial)) return;
         String name = w.world.getName();
-        long night = Math.floorDiv(w.world.getFullTime(), 24000L);
-        if (service.data().auroraNight(name) == night || w.world.getTime() >= 22200
-                || (aurora.cooldown > 0 && now < service.data().cooldownUntil(name, aurora.key))) return;
         var random = ThreadLocalRandom.current();
-        var target = aurora.pickTarget(service, w, random);
-        if (target == null) return;
-        service.data().auroraNight(name, night);
-        if (random.nextDouble() < aurora.nightlyChance) start(aurora, w, target, false);
+        var sky = types.values().stream().filter(t -> t instanceof CelestialType).map(t -> (CelestialType) t)
+            .sorted(Comparator.comparingInt(t -> t instanceof Aurora.Type ? 1 : 0)).toList();
+        for (CelestialType t : sky) {
+            if (!t.enabled || !t.schedules.isEmpty() || !t.rollWindow(w)) continue;
+            long period = t.period(w);
+            if (service.data().rolled(name, t.key) == period || (t.cooldown > 0 && now < service.data().cooldownUntil(name, t.key)))
+                continue;
+            var target = t.pickTarget(service, w, random);
+            if (target == null) continue;
+            service.data().rolled(name, t.key, period);
+            if (random.nextDouble() < t.chance && start(t, w, target, false) != null) return;
+        }
     }
 
     private void maybeStart(WorldWeather w, long now) {
         var random = ThreadLocalRandom.current();
-        if (active(w.world).size() >= maxConcurrent) return;
+        if (ordinary(w.world) >= maxConcurrent) return;
         if (now - service.data().lastEventEnd(w.world.getName()) < minGap) return;
         if (random.nextDouble() >= chance) return;
         Season season = w.date(service.settings().calendar).season();
         var candidates = new ArrayList<EventType>();
         var weights = new ArrayList<Double>();
         for (EventType t : types.values()) {
-            if (t instanceof Aurora.Type || !t.schedules.isEmpty()) continue;
+            if (t.celestial() || !t.schedules.isEmpty()) continue;
             if (!t.enabled || running(w.world, t.key) || now < service.data().cooldownUntil(w.world.getName(), t.key)) continue;
             double weight = t.weight * season.event(t.key);
             if (weight > 0) {
@@ -238,14 +272,14 @@ public final class EventManager implements Listener {
     /** Starts an event. Returns null if cancelled by another plugin. */
     public ActiveEvent start(EventType type, WorldWeather w, EventType.Target target, boolean forced) {
         var random = ThreadLocalRandom.current();
-        long millis = type.duration[1] > type.duration[0] ? random.nextLong(type.duration[0], type.duration[1] + 1) : type.duration[0];
+        long millis = type.durationMillis(w, random);
         var start = new WeatherEventStartEvent(w.world, type.key, target.center(), target.center() == null ? 0 : type.radius(), millis);
         Bukkit.getPluginManager().callEvent(start);
         if (start.isCancelled()) return null;
         ActiveEvent e = type.create(service, w, target, Math.max(TICK, millis / 50));
         if (e == null) return null;
         e.start();
-        if (e instanceof Aurora) service.data().auroraNight(w.world.getName(), Math.floorDiv(w.world.getFullTime(), 24000L));
+        if (type instanceof CelestialType sky) service.data().rolled(w.world.getName(), type.key, sky.period(w));
         active.computeIfAbsent(w.world, k -> new ArrayList<>()).add(e);
         log.info("Event " + type.key + " started in " + w.world.getName() + (target.center() == null ? "" : " at "
             + target.center().getBlockX() + " " + target.center().getBlockZ()) + (forced ? " (forced)" : ""));
@@ -265,7 +299,7 @@ public final class EventManager implements Listener {
             service.data().cooldownUntil(e.world.getName(), key,
                 Math.max(service.data().cooldownUntil(e.world.getName(), key), now + e.schedule.cooldown()));
         }
-        if (!(e instanceof Aurora)) service.data().lastEventEnd(e.world.getName(), now);
+        if (!e.celestial()) service.data().lastEventEnd(e.world.getName(), now);
         Bukkit.getPluginManager().callEvent(new WeatherEventEndEvent(e.world, e.key(), e.center));
     }
 
@@ -289,6 +323,7 @@ public final class EventManager implements Listener {
 
     public void stopAll() {
         for (World w : new ArrayList<>(active.keySet())) stop(w, null);
+        applyClock();
     }
 
     public double temperature(World world, double x, double z) {
@@ -341,6 +376,11 @@ public final class EventManager implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSpawn(CreatureSpawnEvent event) {
         for (ActiveEvent e : active(event.getLocation().getWorld())) e.onCreatureSpawn(event);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBed(org.bukkit.event.player.PlayerBedEnterEvent event) {
+        for (ActiveEvent e : active(event.getPlayer().getWorld())) e.onBedEnter(event);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

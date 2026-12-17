@@ -24,7 +24,11 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import io.papermc.paper.command.brigadier.BasicCommand;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
+import net.ucucraft.weather.event.CelestialType;
 import net.ucucraft.weather.events.Aurora;
+import net.ucucraft.weather.events.BloodMoon;
+import net.ucucraft.weather.events.MeteorShower;
+import net.ucucraft.weather.events.SolarEclipse;
 import net.ucucraft.weather.events.VolcanicEruption;
 import net.ucucraft.weather.fx.SkyFx;
 import org.bukkit.command.CommandSender;
@@ -265,9 +269,10 @@ public final class WeatherCommand implements BasicCommand {
             ok(p, "Fog and sky follow the weather again.");
             return;
         }
-        if (args[1].equalsIgnoreCase("eclipse") || args[1].equalsIgnoreCase("aurora")) {
+        if (args[1].equalsIgnoreCase("eclipse") || args[1].equalsIgnoreCase("aurora") || args[1].equalsIgnoreCase("blood")) {
             double k = args.length > 2 ? Shapes.clamp01(parseDouble(args[2], 1)) : 1;
-            var kind = args[1].equalsIgnoreCase("eclipse") ? SkyFx.Look.Kind.ECLIPSE : SkyFx.Look.Kind.AURORA;
+            var kind = args[1].equalsIgnoreCase("eclipse") ? SkyFx.Look.Kind.ECLIPSE
+                : args[1].equalsIgnoreCase("blood") ? SkyFx.Look.Kind.BLOOD_MOON : SkyFx.Look.Kind.AURORA;
             plugin.players().skyOverride(p, new SkyFx.Look(kind, k));
             ok(p, "Showing the " + args[1].toLowerCase(Locale.ROOT) + " sky at " + k + ". /uw fog auto to restore.");
             if (service().fx() == null || !service().fx().sky().active())
@@ -281,7 +286,7 @@ public final class WeatherCommand implements BasicCommand {
         }
         Settings.FogProfile profile = service().settings().fog.profiles().get(args[1]);
         if (profile == null) {
-            error(p, "Profiles: " + String.join(", ", service().settings().fog.profiles().keySet()) + ", eclipse, aurora, off, auto");
+            error(p, "Profiles: " + String.join(", ", service().settings().fog.profiles().keySet()) + ", eclipse, aurora, blood, off, auto");
             return;
         }
         double density = args.length > 2 ? Shapes.clamp01(parseDouble(args[2], 0.8)) : 0.8;
@@ -304,8 +309,11 @@ public final class WeatherCommand implements BasicCommand {
                         }
                         continue;
                     }
-                    if (t instanceof Aurora.Type a) {
-                        info(p, t.key + (a.enabled ? "" : " (disabled)") + ", " + Math.round(a.nightlyChance * 100) + "% per eligible night");
+                    if (t instanceof CelestialType sky) {
+                        long cd = service().data().cooldownUntil(w.world.getName(), t.key) - now;
+                        boolean rolled = service().data().rolled(w.world.getName(), t.key) == sky.period(w);
+                        info(p, t.key + (sky.enabled ? "" : " (disabled)") + ", " + Math.round(sky.chance * 100) + "% " + sky.per()
+                            + (rolled ? ", rolled today" : "") + (cd > 0 ? ", cooldown " + Durations.format(cd) : ""));
                         continue;
                     }
                     long cd = service().data().cooldownUntil(w.world.getName(), t.key) - now;
@@ -323,6 +331,10 @@ public final class WeatherCommand implements BasicCommand {
                     error(p, "An aurora is already active. Look north from a cold belt at night.");
                     return;
                 }
+                if (t instanceof CelestialType && events.running(w.world, t.key)) {
+                    error(p, t.key + " is already running in this world.");
+                    return;
+                }
                 if (t instanceof VolcanicEruption.Type && events.running(w.world, t.key)) {
                     error(p, "An eruption is already running in this world.");
                     return;
@@ -334,6 +346,19 @@ public final class WeatherCommand implements BasicCommand {
                     if (t instanceof Aurora.Type) {
                         error(p, !Aurora.Type.night(w) ? "Auroras need night (13000–22500 ticks)."
                             : "Start the aurora from a polar, subarctic or boreal belt. Check /uw info.");
+                        return;
+                    }
+                    if (t instanceof SolarEclipse.Type) {
+                        error(p, natural ? "A natural eclipse starts at dawn (0–1800 ticks)." : "Eclipses need daylight (0–11000 ticks).");
+                        return;
+                    }
+                    if (t instanceof BloodMoon.Type) {
+                        error(p, natural ? "A natural blood moon starts at nightfall (12500–14500 ticks) on an eligible moon phase."
+                            : "Blood moons need night (12000–22000 ticks).");
+                        return;
+                    }
+                    if (t instanceof MeteorShower.Type) {
+                        error(p, "Meteor showers need night with time left before dawn (13000–20000 ticks).");
                         return;
                     }
                     if (t instanceof VolcanicEruption.Type && !natural) {
@@ -524,7 +549,7 @@ public final class WeatherCommand implements BasicCommand {
                 case "season" -> Stream.of("info", "set", "skip");
                 case "system" -> Stream.of("here", "list", "spawn", "clear");
                 case "wind" -> Stream.of("show", "set", "reset");
-                case "fog" -> Stream.concat(st.fog.profiles().keySet().stream(), Stream.of("eclipse", "aurora", "off", "auto"));
+                case "fog" -> Stream.concat(st.fog.profiles().keySet().stream(), Stream.of("eclipse", "aurora", "blood", "off", "auto"));
                 case "event" -> Stream.of("status", "list", "start", "stop");
                 case "volcano" -> Stream.of("list", "add", "bottom", "top", "remove");
                 case "timescale" -> Stream.of("1", "10", "60", "0");
