@@ -237,13 +237,13 @@ public final class Gear implements Listener {
         if (hit != null && hit.getHitBlock() != null && hit.getHitBlock().getType() == Material.WATER) {
             stack.editPersistentDataContainer(pdc -> pdc.set(sips, PersistentDataType.INTEGER, max));
             p.playSound(p.getLocation(), Sound.ITEM_BUCKET_FILL, 1f, 1.2f);
-            p.sendActionBar(lang.plain("gear.refilled", "sips", String.valueOf(max)));
+            net.ucucraft.weather.util.ActionBars.send(plugin, p, lang.plain("gear.refilled", "sips", String.valueOf(max)));
             return;
         }
         Integer left = stack.getPersistentDataContainer().get(sips, PersistentDataType.INTEGER);
         int now = left == null ? max : left;
         if (now <= 0) {
-            p.sendActionBar(lang.plain("gear.empty"));
+            net.ucucraft.weather.util.ActionBars.send(plugin, p, lang.plain("gear.empty"));
             return;
         }
         stack.editPersistentDataContainer(pdc -> pdc.set(sips, PersistentDataType.INTEGER, now - 1));
@@ -251,7 +251,7 @@ public final class Gear implements Listener {
         cooled.put(p.getUniqueId(), System.currentTimeMillis() + minutes * 60_000);
         p.setExhaustion(0);
         p.playSound(p.getLocation(), Sound.ENTITY_GENERIC_DRINK, 1f, 1f);
-        p.sendActionBar(lang.plain("gear.drank", "sips", String.valueOf(now - 1), "max", String.valueOf(max)));
+        net.ucucraft.weather.util.ActionBars.send(plugin, p, lang.plain("gear.drank", "sips", String.valueOf(now - 1), "max", String.valueOf(max)));
     }
 
     @EventHandler
