@@ -159,7 +159,7 @@ public final class WeatherCommand implements BasicCommand {
             return;
         }
         Boolean on = args.length > 1 ? (Boolean) args[1].equalsIgnoreCase("on") : null;
-        lang().send(p, line.toggle(p, on) ? "hud.on" : "hud.off");
+        lang().send(p, line.toggle(p, on) ? "hud.shown" : "hud.hidden");
     }
 
     private void info(Player p, WorldWeather w) {

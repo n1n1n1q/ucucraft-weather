@@ -14,8 +14,8 @@ help:
   admin: "<yellow>/climate temp|debug|season|system|wind|fog|event|volcano|pack|timescale|selftest|reload</yellow> <gray>- Admin and test commands."
 
 hud:
-  on: "<green>The season line is on."
-  off: "<gray>The season line is off. <yellow>/climate hud</yellow> brings it back."
+  shown: "<green>The season line is on."
+  hidden: "<gray>The season line is off. <yellow>/climate hud</yellow> brings it back."
   unavailable: "<red>The season line is turned off on this server."
   # The line above the hotbar. <season> comes coloured (hud.season-colors in config.yml);
   # <weather>, <day>, <days> and <temperature> (°C, felt) are plain text.

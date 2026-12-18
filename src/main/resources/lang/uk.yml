@@ -14,8 +14,8 @@ help:
   admin: "<yellow>/climate temp|debug|season|system|wind|fog|event|volcano|pack|timescale|selftest|reload</yellow> <gray>- Команди адміністрування й перевірки."
 
 hud:
-  on: "<green>Рядок сезону ввімкнено."
-  off: "<gray>Рядок сезону вимкнено. <yellow>/climate hud</yellow> поверне його."
+  shown: "<green>Рядок сезону ввімкнено."
+  hidden: "<gray>Рядок сезону вимкнено. <yellow>/climate hud</yellow> поверне його."
   unavailable: "<red>Рядок сезону вимкнено на цьому сервері."
   # Рядок над панеллю швидкого доступу. <season> уже кольоровий (hud.season-colors у config.yml);
   # <weather>, <day>, <days> і <temperature> (°C, відчутна) — простий текст.
