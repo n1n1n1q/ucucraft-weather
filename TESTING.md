@@ -58,7 +58,7 @@ Only a stand-in for the Dynmap API was used.
 - [ ] Section 14: the three layers show in the web map, move with weather systems and disappear when stale
 - [ ] A running Blight shows as a rectangle from WorldEvents
 
-### Season shader on other machines
+### Season shader on other machines · #10
 
 **Kind:** Needs testing · **Environment:** live server, real clients on Windows and Linux, low and high graphics settings
 
