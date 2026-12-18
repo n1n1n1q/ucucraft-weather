@@ -2,7 +2,7 @@
 
     python3 tools/season_colormaps.py ~/Library/Application\\ Support/minecraft/versions/26.4/26.4.jar
 
-Writes tools/seasons/<season>/<map>.png, the looks tools/season_shader.py fits the season shader to. Needs numpy and Pillow.
+Writes src/main/resources/seasons/<season>/<map>.png: the colour pack for Sodium and other modded clients, and the looks tools/season_shader.py fits the season shader to. Needs numpy and Pillow.
 
 A colour map is indexed by biome temperature (x: hot on the left, cold on the right) and rainfall
 (y). Each season repaints the temperate part of the map and fades out toward the hot edge, so
@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-OUT = Path(__file__).resolve().parent / 'seasons'
+OUT = Path(__file__).resolve().parent.parent / 'src/main/resources/seasons'
 MAPS = ('grass', 'foliage', 'dry_foliage')
 
 

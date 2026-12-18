@@ -129,10 +129,54 @@ public final class PackBuilder {
         return zip(AURORA_PANELS);
     }
 
-    static byte[] zip(int curtains) throws IOException {
+    /**
+     * The colour pack for clients that ignore vanilla shaders (Sodium, Iris): the season's grass,
+     * foliage and dry foliage colour maps. Sent on top of the main pack, it also replaces the season
+     * include with one that leaves tints alone, so a modded client that does run the shaders does
+     * not repaint the already repainted colours. Null for a season without maps.
+     */
+    static byte[] seasonZip(String season) throws IOException {
+        var out = new LinkedHashMap<String, byte[]>();
+        JsonObject meta = new JsonObject(), pack = new JsonObject();
+        pack.addProperty("description", "UCUCraft Weather: " + season + " colours");
+        pack.addProperty("min_format", RESOURCE_FORMAT);
+        pack.addProperty("max_format", 999);
+        meta.add("pack", pack);
+        JsonObject overlays = new JsonObject(), entry = new JsonObject();
+        JsonArray entries = new JsonArray();
+        entry.addProperty("min_format", RESOURCE_FORMAT);
+        entry.addProperty("max_format", RESOURCE_FORMAT);
+        entry.addProperty("directory", SHADER_OVERLAY);
+        entries.add(entry);
+        overlays.add("entries", entries);
+        meta.add("overlays", overlays);
+        json(out, "pack.mcmeta", meta);
+        for (String map : new String[]{"grass", "foliage", "dry_foliage"}) {
+            try (var in = PackBuilder.class.getResourceAsStream("/seasons/" + season + "/" + map + ".png")) {
+                if (in != null) out.put("assets/minecraft/textures/colormap/" + map + ".png", in.readAllBytes());
+            }
+        }
+        if (out.size() == 1) return null;
+        out.put(SHADER_OVERLAY + "/assets/" + NS + "/shaders/include/seasons.glsl", SEASONS_OFF.getBytes(StandardCharsets.UTF_8));
+        return zip(out);
+    }
+
+    /** The season include as the colour pack ships it: the shader leaves every tint as it is. */
+    static final String SEASONS_OFF = """
+        // UCUCraft Weather colour pack: the colour maps already carry the season, so the terrain
+        // shader leaves tints alone.
+        #ifndef UCUCRAFT_SEASONS_GLSL
+        #define UCUCRAFT_SEASONS_GLSL
+        const int SEASON_NONE = 63;
+        int season_code(sampler2D lightmap) { return SEASON_NONE; }
+        vec3 season_tint(vec3 c, int code) { return c; }
+        #endif
+        """;
+
+    static byte[] zip(Map<String, byte[]> files) throws IOException {
         var bytes = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(bytes)) {
-            for (var e : files(curtains).entrySet()) {
+            for (var e : files.entrySet()) {
                 var entry = new ZipEntry(e.getKey());
                 entry.setTime(0);                       // stable hash across rebuilds
                 zip.putNextEntry(entry);
@@ -141,6 +185,10 @@ public final class PackBuilder {
             }
         }
         return bytes.toByteArray();
+    }
+
+    static byte[] zip(int curtains) throws IOException {
+        return zip(files(curtains));
     }
 
     // Files

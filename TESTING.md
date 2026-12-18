@@ -68,7 +68,7 @@ The season shaders were checked on one Mac (Metal through Vulkan) on a flat test
 - [ ] Autumn and winter look right in the real Sundered Sea biomes, and jungles and deserts keep their colours
 - [ ] The colours fade over the last two days of a season
 - [ ] Night vision and the lightmap look like vanilla (no purple tint, no banding)
-- [ ] A player on Sodium or Iris still sees vanilla colours and no errors
+- [ ] A player on Sodium or Iris (Fabric) gets the colour pack: the season's colours, a short reload at each season change, no errors
 
 ### Integrations, performance, persistence and multiplayer · #9
 

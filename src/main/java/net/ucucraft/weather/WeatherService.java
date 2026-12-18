@@ -145,6 +145,7 @@ public final class WeatherService {
             if (dt > 0) w.atmosphere.spawn(date.season(), settings.calendar.seasonalSwing(date.yearFraction()),
                 ThreadLocalRandom.current(), false);
             checkSeason(w, date);
+            if (fx != null && w == worlds.values().iterator().next()) fx.pack().season(date.season().key());
             // Grass and leaf colours are the same for everyone: the first weather world's season.
             if (seasonClock != null && w == worlds.values().iterator().next()) {
                 boolean colours = fx != null && fx.pack().seasonColours();
