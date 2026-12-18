@@ -16,11 +16,13 @@ layout(location = 2) out vec2 v_FragDistance;
 layout(location = 3) out float v_fadeFactor;
 // Season: the vertex colour before the lightmap, the lightmap colour, the camera-relative position
 // (the fragment shader finds the face from it), the season code and the darkening for each face shade.
-layout(location = 4) out vec3 v_Tint;
-layout(location = 5) out vec3 v_Light;
-layout(location = 6) out vec3 v_Position;
-layout(location = 7) flat out int v_Season;
-layout(location = 8) out vec4 v_Darkening;
+// Locations 8 to 12: Sodium Extra adds its own fog varyings at 4 and 5, so the season varyings leave
+// 4 to 7 free for it and stay under the 16 locations every driver offers.
+layout(location = 8) out vec3 v_Tint;
+layout(location = 9) out vec3 v_Light;
+layout(location = 10) out vec3 v_Position;
+layout(location = 11) flat out int v_Season;
+layout(location = 12) out vec4 v_Darkening;
 
 uniform isamplerBuffer u_SectionTimeInfo;
 

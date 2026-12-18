@@ -46,6 +46,28 @@ class SeasonShaderTest {
         assertEquals("terrain.vsh", meta.getAsJsonObject("sodium").getAsJsonArray("ignored_shaders").get(0).getAsString());
     }
 
+    /** Sodium Extra patches its own fog varyings into Sodium's terrain shader at locations 4 and 5. */
+    @Test void sodiumVaryingsLeaveRoomForSodiumExtra() throws Exception {
+        for (String stage : List.of("vsh", "fsh")) {
+            String path = "/shaders/sodium/blocks/block_layer_opaque." + stage;
+            String source;
+            try (var in = SeasonShaderTest.class.getResourceAsStream(path)) {
+                source = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            }
+            var m = java.util.regex.Pattern.compile("layout\\(location = (\\d+)\\)\\s+(?:flat\\s+)?(in|out)\\s").matcher(source);
+            int found = 0;
+            while (m.find()) {
+                int location = Integer.parseInt(m.group(1));
+                boolean varying = stage.equals("vsh") ? m.group(2).equals("out") : m.group(2).equals("in");
+                if (!varying) continue;
+                found++;
+                assertFalse(location >= 4 && location <= 7, path + " uses location " + location + ", which Sodium Extra needs");
+                assertTrue(location < 16, path + " uses location " + location + ", past what every driver offers");
+            }
+            assertEquals(9, found, path);
+        }
+    }
+
     @Test void codesFollowTheSeasonAndFadeOverItsLastDays() {
         assertEquals(0, SeasonClock.code(YEAR, at(1), 2));                     // spring
         assertEquals(12, SeasonClock.code(YEAR, at(8 + 3), 2));                // summer

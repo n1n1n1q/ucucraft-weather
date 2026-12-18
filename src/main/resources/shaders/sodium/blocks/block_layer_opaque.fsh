@@ -14,11 +14,13 @@ layout(location = 0) in vec4 v_Color; // The interpolated vertex color
 layout(location = 1) in vec2 v_TexCoord; // The interpolated block texture coordinates
 layout(location = 2) in vec2 v_FragDistance; // The fragment's distance from the camera (cylindrical and spherical)
 layout(location = 3) in float v_fadeFactor;
-layout(location = 4) in vec3 v_Tint;
-layout(location = 5) in vec3 v_Light;
-layout(location = 6) in vec3 v_Position;
-layout(location = 7) flat in int v_Season;
-layout(location = 8) in vec4 v_Darkening;
+// Locations 8 to 12: Sodium Extra adds its own fog varyings at 4 and 5, so the season varyings leave
+// 4 to 7 free for it and stay under the 16 locations every driver offers.
+layout(location = 8) in vec3 v_Tint;
+layout(location = 9) in vec3 v_Light;
+layout(location = 10) in vec3 v_Position;
+layout(location = 11) flat in int v_Season;
+layout(location = 12) in vec4 v_Darkening;
 
 #ifdef IMPROVED_FOG
 uniform sampler2D SkySampler;
