@@ -36,6 +36,8 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
     private net.ucucraft.weather.world.ShoreIce ice;
     private Runnable clearMap;
     private WeatherCommand command;
+    private final Lang lang = new Lang(this);
+    private net.ucucraft.weather.player.SeasonLine seasonLine;
     private final List<BukkitTask> tasks = new ArrayList<>();
 
     @Override
@@ -72,12 +74,13 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         pm.registerEvents(this, this);
         pm.registerEvents(fx.pack(), this);
         pm.registerEvents(fx.displays(), this);
+        seasonLine = new net.ucucraft.weather.player.SeasonLine(this);
         command = new WeatherCommand(this);
-        registerCommand("uweather", "Weather info, debug HUD and test commands.", List.of("uw"), command);
+        registerCommand("climate", "Local weather, the season line and admin test commands.", List.of(), command);
         getServer().getServicesManager().register(WeatherApi.class, new ApiImpl(service), this, ServicePriority.Normal);
         if (pm.isPluginEnabled("PlaceholderAPI")) {
             new net.ucucraft.weather.integration.Placeholders(this).register();
-            getLogger().info("PlaceholderAPI placeholders registered (%ucweather_...%).");
+            getLogger().info("PlaceholderAPI placeholders registered (%climate_...%).");
         }
         service.loadWorlds();
         // The server-side eclipse darkness; also resets a clock left dark by a crash.
@@ -100,6 +103,7 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
 
     private Settings load() {
         reloadConfig();
+        lang.load(getConfig().getString("language", "en"));
         return new Settings(getConfig(), yaml("climate.yml"), yaml("events.yml"), getLogger());
     }
 
@@ -137,6 +141,8 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         }
         tasks.add(scheduler.runTaskTimer(this, service::tickAtmosphere, perf.atmosphereInterval(), perf.atmosphereInterval()));
         tasks.add(scheduler.runTaskTimer(this, players::update, 5, perf.playerInterval()));
+        long hud = Math.clamp(getConfig().getLong("hud.interval", 20), 5, 40);
+        tasks.add(scheduler.runTaskTimer(this, seasonLine, 9, hud));
         tasks.add(scheduler.runTaskTimer(this, players::updateSky, 6, 2));
         tasks.add(scheduler.runTaskTimer(this, players::particles, 7, perf.particleInterval()));
         tasks.add(scheduler.runTaskTimer(this, service.fluids()::tick, 4, 5));
@@ -171,6 +177,14 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
 
     public WeatherService service() {
         return service;
+    }
+
+    public Lang lang() {
+        return lang;
+    }
+
+    public net.ucucraft.weather.player.SeasonLine seasonLine() {
+        return seasonLine;
     }
 
     public PlayerWeather players() {

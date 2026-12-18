@@ -8,7 +8,7 @@ import org.bukkit.World;
 public final class WorldWeather {
     public final World world;
     public final Atmosphere atmosphere;
-    /** Added to the world's day count; moved by /uw season commands. */
+    /** Added to the world's day count; moved by /climate season commands. */
     public long dayOffset;
     /** Simulation seconds (scaled by timescale); drives wind variation. */
     public double seconds;

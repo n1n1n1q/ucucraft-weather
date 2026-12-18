@@ -264,7 +264,7 @@ public final class DynmapWeatherField implements Runnable {
             events.add(m);
         }
         for (var running : bridge.running()) {
-            // Without bounds (older UCUCraftWorldEvents) the event is server-wide: a label in the hover readout only.
+            // Without bounds (older UcucraftWorldEvents) the event is server-wide: a label in the hover readout only.
             if (running.low() != null && running.low().getWorld() != w.world) continue;
             var m = new LinkedHashMap<String, Object>();
             m.put("key", "worldevent:" + running.id());

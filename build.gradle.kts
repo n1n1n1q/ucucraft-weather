@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "net.ucucraft"
-version = "0.1.0"
+version = "0.9.0"
 
 repositories {
     mavenCentral()
@@ -18,12 +18,12 @@ dependencies {
     compileOnly("me.clip:placeholderapi:2.11.6")
     compileOnly("us.dynmap:dynmap-api:3.4-beta-3@jar")
     if (file("../ucucraft-natural-resources").isDirectory) {
-        compileOnly("net.ucucraft:ucucraft-natural-resources:0.1.0")
+        compileOnly("net.ucucraft:ucucraft-natural-resources:0.9.0")
     } else {
-        compileOnly(files("libs/ucucraft-natural-resources-0.1.0.jar"))
+        compileOnly(files("libs/ucucraft-natural-resources-0.9.0.jar"))
     }
-    val menus = if (file("../ucucraft-countries").isDirectory) "com.ucucraft:countries:1.3.0"
-        else files("libs/countries-1.3.0.jar")
+    val menus = if (file("../ucucraft-countries").isDirectory) "com.ucucraft:ucucraft-countries:0.9.0"
+        else files("libs/ucucraft-countries-0.9.0.jar")
     compileOnly(menus)
     testImplementation(menus)
     testImplementation("io.papermc.paper:paper-api:26.4.build.61-alpha")
@@ -47,9 +47,6 @@ tasks {
         filesMatching("paper-plugin.yml") {
             expand(props)
         }
-    }
-    jar {
-        archiveBaseName.set("UcucraftWeather")
     }
     test {
         useJUnitPlatform()

@@ -163,7 +163,9 @@ public final class SolarEclipse extends ActiveEvent {
     public void onBedEnter(PlayerBedEnterEvent event) {
         if (type.sleep) return;
         event.setCancelled(true);
-        if (!type.sleepMessage.isBlank()) event.getPlayer().sendActionBar(MiniMessage.miniMessage().deserialize(type.sleepMessage));
+        String text = type.text("sleep");
+        if (text == null) text = type.sleepMessage;
+        if (!text.isBlank()) net.ucucraft.weather.util.ActionBars.send(event.getPlayer(), MiniMessage.miniMessage().deserialize(text));
     }
 
     @Override

@@ -11,7 +11,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 /**
- * %ucweather_season%, _season_name, _season_day, _day, _temperature, _temperature_int,
+ * %climate_season%, _season_name, _season_day, _day, _temperature, _temperature_int,
  * _weather, _conditions, _wind, _wind_from, _region, _belt, _events.
  */
 public final class Placeholders extends PlaceholderExpansion {
@@ -23,7 +23,7 @@ public final class Placeholders extends PlaceholderExpansion {
 
     @Override
     public String getIdentifier() {
-        return "ucweather";
+        return "climate";
     }
 
     @Override
@@ -49,7 +49,7 @@ public final class Placeholders extends PlaceholderExpansion {
         var cal = plugin.service().settings().calendar;
         switch (params.toLowerCase(Locale.ROOT)) {
             case "season": return w.date(cal).season().key();
-            case "season_name": return w.date(cal).season().displayName();
+            case "season_name": return net.ucucraft.weather.Lang.get().season(w.date(cal).season());
             case "season_day": return String.valueOf(w.date(cal).dayOfSeason() + 1);
             case "day": return String.valueOf(w.date(cal).day());
             default: break;

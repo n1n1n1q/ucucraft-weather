@@ -21,7 +21,7 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
-    UCUCraftWorldEvents:
+    UcucraftWorldEvents:
       load: BEFORE
       required: false
       join-classpath: false
@@ -31,9 +31,9 @@ dependencies:
       join-classpath: true
 
 permissions:
-  ucucraftweather.info:
-    description: /uw info, the weather where you stand.
+  ucucraft.weather.use:
+    description: /climate, guide, info and hud.
     default: true
-  ucucraftweather.admin:
-    description: Every /uw command, including test and debug commands.
+  ucucraft.weather.admin:
+    description: Every /climate admin and test command.
     default: op

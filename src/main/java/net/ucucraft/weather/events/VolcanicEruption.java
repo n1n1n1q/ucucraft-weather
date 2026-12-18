@@ -29,7 +29,7 @@ import org.bukkit.util.Vector;
 import org.joml.Vector3f;
 
 /**
- * At a volcano (built-in list in events.yml, plus /uw volcano add): tremors and gas, then the
+ * At a volcano (built-in list in events.yml, plus /climate volcano add): tremors and gas, then the
  * eruption. A blast, a towering ash plume over a jet of lava (pack models; particles without the
  * pack), lightning in the plume, magma bombs that arc out trailing fire and smoke and burst
  * where they land, ash fog, heat and lava flows that cool after the eruption.

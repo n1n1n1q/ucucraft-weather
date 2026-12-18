@@ -81,6 +81,11 @@ public final class PlayerWeather implements Listener {
         return s == null ? null : s.fog;
     }
 
+    public boolean debugging(Player p) {
+        State s = states.get(p.getUniqueId());
+        return s != null && s.debug;
+    }
+
     public boolean toggleDebug(Player p, Boolean on) {
         State s = states.computeIfAbsent(p.getUniqueId(), k -> new State());
         s.debug = on != null ? on : !s.debug;

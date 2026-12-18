@@ -1,0 +1,226 @@
+prefix: "<dark_gray>[</dark_gray><#8fd3ff>Weather</#8fd3ff><dark_gray>]</dark_gray> "
+
+no-permission: "<red>You don't have permission to do that."
+player-only: "<red>Run this in game: it uses your position and world."
+unknown-subcommand: "<red>Unknown subcommand."
+not-simulated: "<red>Weather is not simulated in this world."
+
+help:
+  header: "<gray>--- <#8fd3ff>Weather</#8fd3ff> ---"
+  weather: "<yellow>/climate</yellow> <gray>- Local weather, season and four-day outlook."
+  guide: "<yellow>/climate guide</yellow> <gray>- Weather systems, events and survival tips."
+  info: "<yellow>/climate info</yellow> <gray>- A reading of the weather here in chat."
+  hud: "<yellow>/climate hud [on|off]</yellow> <gray>- The season line above the hotbar."
+  admin: "<yellow>/climate temp|debug|season|system|wind|fog|event|volcano|pack|timescale|selftest|reload</yellow> <gray>- Admin and test commands."
+
+hud:
+  on: "<green>The season line is on."
+  off: "<gray>The season line is off. <yellow>/climate hud</yellow> brings it back."
+  unavailable: "<red>The season line is turned off on this server."
+  # The line above the hotbar. <season> comes coloured (hud.season-colors in config.yml);
+  # <weather>, <day>, <days> and <temperature> (°C, felt) are plain text.
+  line: "<season> <dark_gray>—</dark_gray> <white><weather></white>"
+  separator: " <dark_gray>·</dark_gray> "
+  event: "<gold><event></gold> <gray><time></gray>"
+  event-open: "<gold><event></gold>"
+
+season:
+  # Shown to everyone in the world when a season begins (announce-seasons in config.yml).
+  # season.title.<key> and season.subtitle.<key> override the defaults for one season.
+  chat: "<gold><season> has come.</gold> <gray>It lasts <days> days."
+  title:
+    default: "<gold><season>"
+  subtitle:
+    default: "<gray>A new season begins"
+    spring: "<green>Thaw, rain and new growth"
+    summer: "<yellow>Long days and heat waves"
+    autumn: "<gold>Storms gather over the sea"
+    winter: "<aqua>Frost, snow and shore ice"
+
+info:
+  date: "<gray><white><season></white>, day <day> of <days> (year day <year_day>/<year_length>, day <absolute>)"
+  today: "<gray>Today · <outlook> · <landmass> · <biome>"
+  here: "<gray>Here: <white><place></white>, <belt> belt"
+  here-from-biome: "<gray>Here: <white><place></white>, <belt> belt (from biome temperature)"
+  open-sea: "open sea"
+  unmapped: "unmapped"
+  temperature: "<gray><white><temperature>°C</white> · <conditions>"
+  temperature-fire: "<gray><white><temperature>°C</white> (near fire) · <conditions>"
+  sky: "<gray>Precipitation <precipitation>, storm <storm>, fog <fog>, cloud <cloud>, wind <wind> from <direction>"
+  fog: "<gray>Fog: <profile> <density> (<source>)"
+  events: "<gray>Events here: <white><events>"
+
+# Menu and dialog text: plain, the menu theme colours it.
+ui:
+  title-now: "Local weather"
+  title-here: "Conditions here"
+  title-guide: "Field guide"
+  title-guide-dialog: "Weather field guide"
+  regional-outlook: "Regional outlook"
+  feels-like: "Feels like"
+  today: "Today"
+  tomorrow: "Tomorrow"
+  in-days: "In <days> days"
+  wind: "Wind"
+  precipitation: "Precipitation"
+  cloud-cover: "Cloud cover"
+  visibility: "Visibility"
+  visibility-clear: "Clear air"
+  open-sky: "Open sky"
+  sheltered: "Sheltered"
+  wind-calm: "Calm"
+  wind-from: "From <direction>"
+  date: "<season> · Day <day> of <days>"
+  outlook-line: "<today> today, then <next>"
+  events-here: "Events here"
+  climate-effects: "Climate effects"
+  current-conditions: "Current conditions"
+  exposure: "Exposure"
+  exposure-value: "<cover> · Feels like <temperature>"
+  wind-value: "<wind> · <strength> strength"
+  details-tip: "View all conditions, events and climate effects"
+  forecast-button: "Four-day outlook"
+  forecast-tip: "Today's regional weather and the next three days"
+  forecast-note: "Moving systems and local events can change conditions."
+  guide-tip: "Browse weather systems, events and survival tips"
+  none: "None"
+  disabled: "Disabled"
+  freezing: "Freezing"
+  exhaustion: "Extra exhaustion"
+  tip:
+    fair: "Fair skies are the regional starting point today."
+    rainy: "Expect precipitation. Cold areas may get snow."
+    slippery: "Sneak on slippery ground to keep your footing."
+    windy: "Watch the wind direction before travelling outdoors."
+    misty: "Mist can shorten your view. Keep landmarks close."
+    hot: "The regional outlook adds 4 °C today."
+    frosty: "The regional outlook lowers temperatures by 5 °C."
+  guide:
+    systems: "Weather systems"
+    events: "Events"
+    greenhouse: "Greenhouse"
+    greenhouse-tip: "Close all walls under a flat glass roof to buffer crop temperatures."
+    earthquakes: "Earthquakes"
+    earthquakes-tip: "Crouch to brace for the main shock and aftershocks."
+    slippery: "Slippery ground"
+    slippery-tip: "Sprinting carries you farther outdoors. Sneak to keep your footing."
+    outdoors: "<conditions> outdoors"
+    under-cover: "<conditions> under cover"
+    wind: "Wind outdoors"
+    wind-tip: "A tailwind speeds you up. A headwind slows you down."
+
+# What players read during events. An empty string skips the line.
+events:
+  solar_eclipse:
+    announce: "<gray>The moon is creeping across the sun…"
+    sleep: "<gray>You can't sleep while the sun is dark."
+  volcanic_eruption:
+    announce: "<red>The ground trembles. The volcano is waking!"
+  tsunami:
+    announce: "<aqua>The sea draws back from the shore… Get to high ground!"
+  heat_wave:
+    announce: "<gold>A heat wave settles over the land."
+    leave: "<gray>You leave the heat wave behind."
+  cold_snap:
+    announce: "<aqua>A bitter cold snap sweeps in."
+    leave: "<gray>You leave the cold snap behind."
+  sandstorm:
+    announce: "<gold>A wall of sand rolls across the dunes."
+  aurora:
+    announce: "<green>Lights dance across the northern sky."
+  blood_moon:
+    announce: "<dark_red>The moon rises red…"
+    sleep: "<red>The blood moon keeps you awake."
+  meteor_shower:
+    announce: "<yellow>Shooting stars streak across the night sky."
+  earthquake:
+    announce: "<gold>The ground begins to tremble."
+
+# Names of config keys. Seasons and belts come from climate.yml; a key missing here shows its
+# config name.
+names:
+  unknown: "Unknown"
+  season:
+    spring: "Spring"
+    summer: "Summer"
+    autumn: "Autumn"
+    winter: "Winter"
+  belt:
+    polar: "Polar"
+    subarctic: "Subarctic"
+    boreal: "Boreal"
+    cool_temperate: "Cool temperate"
+    temperate: "Temperate"
+    warm_temperate: "Warm temperate"
+    subtropical: "Subtropical"
+    tropical: "Tropical"
+  condition:
+    slippery: "Slippery"
+    clear: "Clear"
+    cloudy: "Cloudy"
+    rain: "Rain"
+    snow: "Snow"
+    storm: "Storm"
+    blizzard: "Blizzard"
+    fog: "Fog"
+    windy: "Windy"
+    heat: "Heat"
+    cold: "Cold"
+    day: "Day"
+    night: "Night"
+  outlook:
+    fair: "Fair"
+    rainy: "Rainy"
+    slippery: "Slippery"
+    windy: "Windy"
+    misty: "Misty"
+    hot: "Hot"
+    frosty: "Frosty"
+  event:
+    solar_eclipse: "Solar eclipse"
+    volcanic_eruption: "Volcanic eruption"
+    tsunami: "Tsunami"
+    heat_wave: "Heat wave"
+    cold_snap: "Cold snap"
+    sandstorm: "Sandstorm"
+    aurora: "Aurora"
+    blood_moon: "Blood moon"
+    meteor_shower: "Meteor shower"
+    earthquake: "Earthquake"
+    endstone-blight: "Endstone Blight"
+  system:
+    shower: "Shower"
+    front: "Front"
+    thunderstorm: "Thunderstorm"
+    cyclone: "Cyclone"
+    fog_bank: "Fog bank"
+  fog:
+    mist: "Mist"
+    sea_mist: "Sea mist"
+    snow_haze: "Snow haze"
+    pale: "Pale fog"
+    swamp: "Swamp fog"
+    storm: "Storm fog"
+    ash: "Ash"
+    sand: "Sand"
+    haze: "Haze"
+    blood: "Blood mist"
+  effect:
+    slowness: "Slowness"
+    mining_fatigue: "Mining fatigue"
+    hunger: "Hunger"
+    regeneration: "Regeneration"
+    speed: "Speed"
+    weakness: "Weakness"
+    nausea: "Nausea"
+    blindness: "Blindness"
+    darkness: "Darkness"
+  compass:
+    n: "N"
+    ne: "NE"
+    e: "E"
+    se: "SE"
+    s: "S"
+    sw: "SW"
+    w: "W"
+    nw: "NW"

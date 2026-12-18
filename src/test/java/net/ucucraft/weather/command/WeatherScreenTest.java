@@ -34,7 +34,7 @@ class WeatherScreenTest {
         new Outlook("Winter", 2, DailyWeather.FAIR));
 
     private static WeatherReport reading(List<Outlook> days) {
-        return new WeatherReport("Shiverfjord", "Autumn", 13, 14, "Storm", "Rain, storm, windy, cold, day",
+        return new WeatherReport("Shiverfjord", "Autumn", 13, 14, "storm", "Storm", "Rain, storm, windy, cold, day",
             3.5, true, "From NW", .84, .68, .93, "Sea mist · 28%",
             List.of("Earthquake (1m 12s)", "Aurora (8m)"), List.of("Slowness 1", "Extra exhaustion"), days,
             List.of(new Entry("Weather systems", "Rain front, thunderstorm, cyclone, sea mist"),
@@ -107,7 +107,7 @@ class WeatherScreenTest {
             "Earthquake (12m 34s)", "Tsunami (12m 34s)", "Cold snap (12m 34s)");
         var effects = List.of("Slowness 2 · Mining fatigue 1 · Freezing", "Mining fatigue 1 · Freezing", "Hunger 1 · Extra exhaustion");
         for (var outlook : List.of(days, List.<Outlook>of())) {
-            var r = new WeatherReport("Whisperdeep", "Midwinter", 28, 31, "Blizzard", "Slippery, snow, storm, blizzard, fog, windy, cold, night",
+            var r = new WeatherReport("Whisperdeep", "Midwinter", 28, 31, "blizzard", "Blizzard", "Slippery, snow, storm, blizzard, fog, windy, cold, night",
                 -38.5, false, "From NW", 1.5, 1, 1, "Pale garden · 100%", events, effects, outlook,
                 List.of(new Entry("Storm, blizzard, cold, night outdoors", effects.getFirst())));
             assertEquals(!outlook.isEmpty(), r.summary().stream().anyMatch(e -> e.value().equals("Slippery today, then slippery, slippery, slippery")));

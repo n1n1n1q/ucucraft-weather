@@ -1,0 +1,226 @@
+prefix: "<dark_gray>[</dark_gray><#8fd3ff>Погода</#8fd3ff><dark_gray>]</dark_gray> "
+
+no-permission: "<red>У вас немає прав на цю дію."
+player-only: "<red>Виконайте це в грі: команда використовує вашу позицію та світ."
+unknown-subcommand: "<red>Невідома підкоманда."
+not-simulated: "<red>У цьому світі погода не моделюється."
+
+help:
+  header: "<gray>--- <#8fd3ff>Погода</#8fd3ff> ---"
+  weather: "<yellow>/climate</yellow> <gray>- Місцева погода, сезон і прогноз на чотири дні."
+  guide: "<yellow>/climate guide</yellow> <gray>- Погодні системи, події й поради з виживання."
+  info: "<yellow>/climate info</yellow> <gray>- Показ погоди тут у чаті."
+  hud: "<yellow>/climate hud [on|off]</yellow> <gray>- Рядок сезону над панеллю швидкого доступу."
+  admin: "<yellow>/climate temp|debug|season|system|wind|fog|event|volcano|pack|timescale|selftest|reload</yellow> <gray>- Команди адміністрування й перевірки."
+
+hud:
+  on: "<green>Рядок сезону ввімкнено."
+  off: "<gray>Рядок сезону вимкнено. <yellow>/climate hud</yellow> поверне його."
+  unavailable: "<red>Рядок сезону вимкнено на цьому сервері."
+  # Рядок над панеллю швидкого доступу. <season> уже кольоровий (hud.season-colors у config.yml);
+  # <weather>, <day>, <days> і <temperature> (°C, відчутна) — простий текст.
+  line: "<season> <dark_gray>—</dark_gray> <white><weather></white>"
+  separator: " <dark_gray>·</dark_gray> "
+  event: "<gold><event></gold> <gray><time></gray>"
+  event-open: "<gold><event></gold>"
+
+season:
+  # Показується всім у світі, коли починається сезон (announce-seasons у config.yml).
+  # season.title.<key> і season.subtitle.<key> замінюють типові для окремого сезону.
+  chat: "<gold>Настає <season>.</gold> <gray>Триватиме <days> днів."
+  title:
+    default: "<gold><season>"
+  subtitle:
+    default: "<gray>Починається новий сезон"
+    spring: "<green>Відлига, дощі й нові пагони"
+    summer: "<yellow>Довгі дні й спека"
+    autumn: "<gold>Над морем збираються шторми"
+    winter: "<aqua>Мороз, сніг і берегова крига"
+
+info:
+  date: "<gray><white><season></white>, день <day> з <days> (день року <year_day>/<year_length>, день <absolute>)"
+  today: "<gray>Сьогодні · <outlook> · <landmass> · <biome>"
+  here: "<gray>Тут: <white><place></white>, пояс: <belt>"
+  here-from-biome: "<gray>Тут: <white><place></white>, пояс: <belt> (за температурою біому)"
+  open-sea: "відкрите море"
+  unmapped: "поза мапою"
+  temperature: "<gray><white><temperature>°C</white> · <conditions>"
+  temperature-fire: "<gray><white><temperature>°C</white> (біля вогню) · <conditions>"
+  sky: "<gray>Опади <precipitation>, шторм <storm>, туман <fog>, хмарність <cloud>, вітер <wind> з <direction>"
+  fog: "<gray>Туман: <profile> <density> (<source>)"
+  events: "<gray>Події тут: <white><events>"
+
+# Текст меню й діалогів: простий, кольори задає тема меню.
+ui:
+  title-now: "Місцева погода"
+  title-here: "Умови тут"
+  title-guide: "Довідник"
+  title-guide-dialog: "Погодний довідник"
+  regional-outlook: "Регіональний прогноз"
+  feels-like: "Відчувається як"
+  today: "Сьогодні"
+  tomorrow: "Завтра"
+  in-days: "Через <days> дні"
+  wind: "Вітер"
+  precipitation: "Опади"
+  cloud-cover: "Хмарність"
+  visibility: "Видимість"
+  visibility-clear: "Чисте повітря"
+  open-sky: "Відкрите небо"
+  sheltered: "Під укриттям"
+  wind-calm: "Штиль"
+  wind-from: "З <direction>"
+  date: "<season> · День <day> з <days>"
+  outlook-line: "Сьогодні <today>, далі: <next>"
+  events-here: "Події тут"
+  climate-effects: "Кліматичні ефекти"
+  current-conditions: "Поточні умови"
+  exposure: "Відкритість"
+  exposure-value: "<cover> · Відчувається як <temperature>"
+  wind-value: "<wind> · сила <strength>"
+  details-tip: "Усі умови, події й кліматичні ефекти"
+  forecast-button: "Прогноз на чотири дні"
+  forecast-tip: "Регіональна погода на сьогодні й наступні три дні"
+  forecast-note: "Рухомі системи й місцеві події можуть змінити умови."
+  guide-tip: "Погодні системи, події й поради з виживання"
+  none: "Немає"
+  disabled: "Вимкнено"
+  freezing: "Замерзання"
+  exhaustion: "Додаткове виснаження"
+  tip:
+    fair: "Сьогодні в регіоні ясна погода."
+    rainy: "Очікуйте опадів. У холодних місцях може піти сніг."
+    slippery: "На слизькому присідайте, щоб не впасти."
+    windy: "Перед мандрівкою зважте на напрям вітру."
+    misty: "Серпанок скорочує видимість. Тримайтеся орієнтирів."
+    hot: "Регіональний прогноз додає сьогодні 4 °C."
+    frosty: "Регіональний прогноз знижує температуру на 5 °C."
+  guide:
+    systems: "Погодні системи"
+    events: "Події"
+    greenhouse: "Теплиця"
+    greenhouse-tip: "Закрийте всі стіни під плоским скляним дахом, щоб вирівняти температуру для посівів."
+    earthquakes: "Землетруси"
+    earthquakes-tip: "Присядьте, щоб устояти під час головного поштовху й афтершоків."
+    slippery: "Слизька земля"
+    slippery-tip: "Надворі біг відносить далі. Присідайте, щоб не послизнутися."
+    outdoors: "<conditions> надворі"
+    under-cover: "<conditions> під укриттям"
+    wind: "Вітер надворі"
+    wind-tip: "Попутний вітер пришвидшує, зустрічний — сповільнює."
+
+# Що гравці читають під час подій. Порожній рядок пропускає повідомлення.
+events:
+  solar_eclipse:
+    announce: "<gray>Місяць наповзає на сонце…"
+    sleep: "<gray>Не можна спати, поки сонце темне."
+  volcanic_eruption:
+    announce: "<red>Земля тремтить. Вулкан прокидається!"
+  tsunami:
+    announce: "<aqua>Море відступає від берега… Біжіть на висоту!"
+  heat_wave:
+    announce: "<gold>Над краєм запанувала спека."
+    leave: "<gray>Ви залишили спеку позаду."
+  cold_snap:
+    announce: "<aqua>Налітає лютий холод."
+    leave: "<gray>Ви залишили холод позаду."
+  sandstorm:
+    announce: "<gold>Над дюнами котиться стіна піску."
+  aurora:
+    announce: "<green>Північним небом танцюють вогні."
+  blood_moon:
+    announce: "<dark_red>Місяць сходить червоним…"
+    sleep: "<red>Кривавий місяць не дає заснути."
+  meteor_shower:
+    announce: "<yellow>Нічним небом мчать падучі зорі."
+  earthquake:
+    announce: "<gold>Земля починає тремтіти."
+
+# Назви ключів конфігурації. Сезони й пояси — з climate.yml; ключ, якого тут немає, показує
+# назву з конфігурації.
+names:
+  unknown: "Невідомо"
+  season:
+    spring: "Весна"
+    summer: "Літо"
+    autumn: "Осінь"
+    winter: "Зима"
+  belt:
+    polar: "Полярний"
+    subarctic: "Субарктичний"
+    boreal: "Бореальний"
+    cool_temperate: "Прохолодний помірний"
+    temperate: "Помірний"
+    warm_temperate: "Теплий помірний"
+    subtropical: "Субтропічний"
+    tropical: "Тропічний"
+  condition:
+    slippery: "Слизько"
+    clear: "Ясно"
+    cloudy: "Хмарно"
+    rain: "Дощ"
+    snow: "Сніг"
+    storm: "Шторм"
+    blizzard: "Хуртовина"
+    fog: "Туман"
+    windy: "Вітряно"
+    heat: "Спека"
+    cold: "Холод"
+    day: "День"
+    night: "Ніч"
+  outlook:
+    fair: "Ясно"
+    rainy: "Дощово"
+    slippery: "Слизько"
+    windy: "Вітряно"
+    misty: "Серпанок"
+    hot: "Спекотно"
+    frosty: "Морозно"
+  event:
+    solar_eclipse: "Сонячне затемнення"
+    volcanic_eruption: "Виверження вулкана"
+    tsunami: "Цунамі"
+    heat_wave: "Спека"
+    cold_snap: "Похолодання"
+    sandstorm: "Піщана буря"
+    aurora: "Полярне сяйво"
+    blood_moon: "Кривавий місяць"
+    meteor_shower: "Зорепад"
+    earthquake: "Землетрус"
+    endstone-blight: "Ендова скверна"
+  system:
+    shower: "Злива"
+    front: "Фронт"
+    thunderstorm: "Гроза"
+    cyclone: "Циклон"
+    fog_bank: "Смуга туману"
+  fog:
+    mist: "Серпанок"
+    sea_mist: "Морський серпанок"
+    snow_haze: "Снігова імла"
+    pale: "Блідий туман"
+    swamp: "Болотний туман"
+    storm: "Штормова імла"
+    ash: "Попіл"
+    sand: "Пісок"
+    haze: "Марево"
+    blood: "Кривавий туман"
+  effect:
+    slowness: "Повільність"
+    mining_fatigue: "Втома"
+    hunger: "Голод"
+    regeneration: "Регенерація"
+    speed: "Швидкість"
+    weakness: "Слабкість"
+    nausea: "Нудота"
+    blindness: "Сліпота"
+    darkness: "Темрява"
+  compass:
+    n: "Пн"
+    ne: "ПнСх"
+    e: "Сх"
+    se: "ПдСх"
+    s: "Пд"
+    sw: "ПдЗх"
+    w: "Зх"
+    nw: "ПнЗх"

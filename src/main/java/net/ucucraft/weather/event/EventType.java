@@ -110,10 +110,18 @@ public abstract class EventType {
         return config.getDouble("radius", 0);
     }
 
+    /** The action bar line as a player enters; the language file's events.<key>.announce, else events.yml. */
     public void announce(Player player) {
         var mm = MiniMessage.miniMessage();
-        String text = !message.isBlank() ? message : title.isBlank() ? subtitle : title + (subtitle.isBlank() ? "" : " <gray>· " + subtitle);
-        if (!text.isBlank()) player.sendActionBar(mm.deserialize(text));
+        String text = text("announce");
+        if (text == null)
+            text = !message.isBlank() ? message : title.isBlank() ? subtitle : title + (subtitle.isBlank() ? "" : " <gray>· " + subtitle);
+        if (!text.isBlank()) net.ucucraft.weather.util.ActionBars.send(player, mm.deserialize(text));
+    }
+
+    /** This event's text from the language file (events.<key>.<name>), or null to use events.yml. */
+    public String text(String name) {
+        return net.ucucraft.weather.Lang.get().optional("events." + key + "." + name);
     }
 
     /** An extra named sound of this event (sounds.<name>), or null. */

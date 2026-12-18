@@ -21,7 +21,7 @@ import static net.ucucraft.weather.command.WeatherReport.percent;
 /** Player-facing screens use the same panel, cursor and back stack as the Charter Hall. */
 final class WeatherScreen extends Screen {
     private enum Page {
-        NOW("Local weather"), FORECAST("Regional outlook"), HERE("Conditions here"), GUIDE("Field guide");
+        NOW("ui.title-now"), FORECAST("ui.regional-outlook"), HERE("ui.title-here"), GUIDE("ui.title-guide");
         final String title;
         Page(String title) { this.title = title; }
     }
@@ -40,7 +40,9 @@ final class WeatherScreen extends Screen {
     }
 
     WeatherScreen guide() { return new WeatherScreen(source, Page.GUIDE); }
-    @Override public Component title() { return text(page.title); }
+    @Override public Component title() { return text(L().text(page.title)); }
+
+    private static net.ucucraft.weather.Lang L() { return net.ucucraft.weather.Lang.get(); }
     @Override public int refreshTicks() { return page == Page.GUIDE ? 0 : 20; }
     @Override public void onShow(UiSession ui) { report = null; }
     @Override public void onScroll(UiSession ui, int delta) { scroll.by(delta, total, visible); }
@@ -66,33 +68,33 @@ final class WeatherScreen extends Screen {
         var place = Box.row(kit.heading(text(r.region())).scale(1.2f).minScale(.85f).grow(1),
             kit.muted(r.date())).gap(6).cross(Box.Align.CENTER).height(14);
         var current = kit.card().id("current").width((width-6)*.48f).padding(8).main(Box.Align.BETWEEN).add(
-            Box.row(Icon.of(IconRef.of("minecraft:" + icon(r.headline())), 26),
-                Box.column(kit.muted("Feels like"), kit.text(r.degrees()).scale(1.8f).color(kit.c("title")))
+            Box.row(Icon.of(IconRef.of("minecraft:" + icon(r.headlineKey())), 26),
+                Box.column(kit.muted(L().text("ui.feels-like")), kit.text(r.degrees()).scale(1.8f).color(kit.c("title")))
                     .gap(3).grow(1)).gap(9).cross(Box.Align.CENTER),
             kit.divider(),
             Box.row(kit.text(r.headline()).scale(1.2f).color(kit.c("info")).grow(1),
                 kit.muted(r.cover())).gap(4).cross(Box.Align.CENTER));
-        if (!r.forecast().isEmpty()) current.add(stat(kit, "Today", r.today()));
+        if (!r.forecast().isEmpty()) current.add(stat(kit, L().text("ui.today"), r.today()));
         var sky = kit.sunken().id("sky").grow(1).padding(8).main(Box.Align.BETWEEN).add(
-            meter(kit, "Wind  ·  " + r.wind(), r.strength(), "accent"),
-            meter(kit, "Precipitation", r.precipitation(), "info"),
-            meter(kit, "Cloud cover", r.clouds(), "text-muted"),
-            stat(kit, "Visibility", r.visibility()));
+            meter(kit, L().text("ui.wind") + "  ·  " + r.wind(), r.strength(), "accent"),
+            meter(kit, L().text("ui.precipitation"), r.precipitation(), "info"),
+            meter(kit, L().text("ui.cloud-cover"), r.clouds(), "text-muted"),
+            stat(kit, L().text("ui.visibility"), r.visibility()));
         var details = kit.card().id("details").gap(3).padding(6).hover(kit.c("surface-hover"))
-            .hoverAccent(kit.c("accent")).tooltip(text("View all conditions, events and climate effects"))
+            .hoverAccent(kit.c("accent")).tooltip(text(L().text("ui.details-tip")))
             .onClick(() -> ui.push(new WeatherScreen(source, Page.HERE)))
-            .add(stat(kit, "Events here", summary(r.events())), stat(kit, "Climate effects", summary(r.effects())));
+            .add(stat(kit, L().text("ui.events-here"), summary(r.events())), stat(kit, L().text("ui.climate-effects"), summary(r.effects())));
         var actions = Box.row().gap(6).height(18);
         if (!r.forecast().isEmpty())
-            actions.add(kit.primary("forecast", text("Four-day outlook"), text("Today's regional weather and the next three days"),
+            actions.add(kit.primary("forecast", text(L().text("ui.forecast-button")), text(L().text("ui.forecast-tip")),
                 () -> ui.push(new WeatherScreen(source, Page.FORECAST))).grow(1));
-        actions.add(kit.iconButton("guide", IconRef.of("minecraft:book"), text("Field guide"),
-            text("Browse weather systems, events and survival tips"), () -> ui.push(guide())).grow(1));
+        actions.add(kit.iconButton("guide", IconRef.of("minecraft:book"), text(L().text("ui.title-guide")),
+            text(L().text("ui.guide-tip")), () -> ui.push(guide())).grow(1));
         return Box.column(place, Box.row(current, sky).gap(6).grow(1), details, actions).id("weather").gap(5);
     }
 
     private static String summary(List<String> entries) {
-        return entries.isEmpty() ? "None" : entries.getFirst() + (entries.size() > 1 ? "  +" + (entries.size()-1) : "");
+        return entries.isEmpty() ? L().text("ui.none") : entries.getFirst() + (entries.size() > 1 ? "  +" + (entries.size()-1) : "");
     }
 
     private static Box stat(Kit kit, String label, String value) {
@@ -109,40 +111,32 @@ final class WeatherScreen extends Screen {
             var day = report.forecast().get(i);
             var card = kit.card().id("day-" + i).width((width-12)/4).padding(6).main(Box.Align.BETWEEN);
             if (i == 0) card.border(kit.c("accent"), 1);
-            card.add(kit.text(i == 0 ? "Today" : i == 1 ? "Tomorrow" : "In " + i + " days")
+            card.add(kit.text(i == 0 ? L().text("ui.today") : i == 1 ? L().text("ui.tomorrow") : L().text("ui.in-days", "days", String.valueOf(i)))
                     .center().color(kit.c(i == 0 ? "accent" : "text-muted")),
-                Box.row(Icon.of(IconRef.of("minecraft:" + icon(day.name())), 22)).main(Box.Align.CENTER),
+                Box.row(Icon.of(IconRef.of("minecraft:" + icon(day.key())), 22)).main(Box.Align.CENTER),
                 kit.heading(text(day.name())).scale(1.15f).center(),
                 kit.muted(day.season() + " " + day.day()).center().minScale(.8f));
             days.add(card);
         }
         return Box.column(kit.heading(text(report.region())), days,
             kit.sunken().padding(6).add(kit.text(tip(report.forecast().getFirst().weather())),
-                kit.muted("Moving systems and local events can change conditions.").minScale(.85f)))
+                kit.muted(L().text("ui.forecast-note")).minScale(.85f)))
             .id("forecast-page").gap(7);
     }
 
     private static String tip(DailyWeather weather) {
-        return switch (weather) {
-            case FAIR -> "Fair skies are the regional starting point today.";
-            case RAINY -> "Expect precipitation. Cold areas may get snow.";
-            case SLIPPERY -> "Sneak on slippery ground to keep your footing.";
-            case WINDY -> "Watch the wind direction before travelling outdoors.";
-            case MISTY -> "Mist can shorten your view. Keep landmarks close.";
-            case HOT -> "The regional outlook adds 4 °C today.";
-            case FROSTY -> "The regional outlook lowers temperatures by 5 °C.";
-        };
+        return L().text("ui.tip." + weather.name().toLowerCase(java.util.Locale.ROOT));
     }
 
     private static String icon(String condition) {
         return switch (condition) {
-            case "Rain", "Rainy" -> "water_bucket";
-            case "Blizzard", "Snow", "Frosty" -> "snowball";
-            case "Slippery" -> "ice";
-            case "Windy" -> "feather";
-            case "Fog", "Misty", "Cloudy" -> "white_wool";
-            case "Storm" -> "lightning_rod";
-            case "Hot" -> "blaze_powder";
+            case "rain", "rainy" -> "water_bucket";
+            case "blizzard", "snow", "frosty" -> "snowball";
+            case "slippery" -> "ice";
+            case "windy" -> "feather";
+            case "fog", "misty", "cloudy" -> "white_wool";
+            case "storm" -> "lightning_rod";
+            case "hot" -> "blaze_powder";
             default -> "sunflower";
         };
     }
@@ -153,7 +147,7 @@ final class WeatherScreen extends Screen {
         var lines = new ArrayList<Line>();
         for (Entry entry : entries) {
             for (String line : FontMetrics.wrap(entry.name(), (int)width-24, false)) lines.add(new Line(line,true));
-            for (String line : FontMetrics.wrap(entry.value().isBlank() ? "None" : entry.value(), (int)width-24, false))
+            for (String line : FontMetrics.wrap(entry.value().isBlank() ? L().text("ui.none") : entry.value(), (int)width-24, false))
                 lines.add(new Line(line,false));
         }
         total = lines.size();

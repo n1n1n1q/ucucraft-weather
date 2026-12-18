@@ -41,7 +41,7 @@ public abstract class CelestialType extends EventType {
         return true;
     }
 
-    /** "per eligible day" or "per eligible night", for /uw event list. */
+    /** "per eligible day" or "per eligible night", for /climate event list. */
     public abstract String per();
 
     /** Which day or night this is. Each one gets a single roll. */

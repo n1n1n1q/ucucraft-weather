@@ -2,49 +2,53 @@
 
 Run this on a **scratch Paper 26.4 server**, never on a played world. Every case lists steps, the expected result and a box to tick. Cases marked **(map)** need UCUCraft Natural Resources and a Sundered Sea world. Without them the plugin falls back to biome temperature, and those cases should be run on the fallback path instead (expected results noted).
 
-Commands are `/uw` (alias of `/uweather`). Everything except `/uw`, `/uw guide` and `/uw info` needs `ucucraftweather.admin`.
+The command is `/climate`. Everything except `/climate`, `guide`, `info`, `hud` and `help` needs `ucucraft.weather.admin`.
 
 ## Weather screens
 
 | Check | Expected |
 |---|---|
-| Start with matching Countries and Weather builds. Accept the Countries pack and run `/uw` on solid ground. | One overlay opens. The log says Weather screens connected to Countries. The location, season and readings agree with `/uw info`. |
+| Start with matching Countries and Weather builds. Accept the Countries pack and run `/climate` on solid ground. | One overlay opens. The log says Weather screens connected to Countries. The location, season and readings agree with `/climate info`. |
 | Select the events and effects card during a local event. | The remaining time changes once per second. Events outside the player's area are absent. Scroll to read long lists. |
-| Open Four-day outlook near a season boundary. Advance one day with `/uw season skip 1`. | The regional outlook previously shown for tomorrow moves to today in the same region. The season and day number advance together. |
-| Run `/uw guide`, scroll and sneak. Press F on the dashboard. | The guide lists configured rules. Sneak returns to local weather and F releases the seat. |
-| Switch between `/country` and `/uw`, then run `/uw reload` from console. | One cursor and seat remain during switches. Weather reload closes Weather screens only. Check `/countryadmin uitest` for leftovers. |
-| Run `/uw` in a boat, while swimming and just after freeze damage in a blizzard. | A Paper dialog opens each time with the same reading and the four-day outlook on one line. No refusal appears in chat. |
-| Decline the Countries pack and run `/uw`. Restart without Countries and repeat. | With the overlay enabled, Countries explains the missing pack. Without Countries, Weather opens a Paper dialog and both guide links work. |
+| Open Four-day outlook near a season boundary. Advance one day with `/climate season skip 1`. | The regional outlook previously shown for tomorrow moves to today in the same region. The season and day number advance together. |
+| Run `/climate guide`, scroll and sneak. Press F on the dashboard. | The guide lists configured rules. Sneak returns to local weather and F releases the seat. |
+| Switch between `/country` and `/climate`, then run `/climate reload` from console. | One cursor and seat remain during switches. Weather reload closes Weather screens only. Check `/country admin uitest` for leftovers. |
+| Run `/climate` in a boat, while swimming and just after freeze damage in a blizzard. | A Paper dialog opens each time with the same reading and the four-day outlook on one line. No refusal appears in chat. |
+| Decline the Countries pack and run `/climate`. Restart without Countries and repeat. | With the overlay enabled, Countries explains the missing pack. Without Countries, Weather opens a Paper dialog and both guide links work. |
 
 ## 0. Setup and self-test
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
 | 0.1 | Install `UcucraftWeather.jar` (and optionally `UcucraftNaturalResources.jar`, PlaceholderAPI). Start the server. | Early in the log, before worlds load: `Fog and sky data pack ready: N fog profiles, M looks.` `/datapack list enabled` shows the plugin's `fx` pack. Then `Serving the weather resource pack on 0.0.0.0:8102` and `Weather running in world: <Season>, day N, K systems`. With Natural Resources: `Regions and climate belts come from Natural Resources.` Without: `…belts follow vanilla biome temperature.` No warnings from config parsing. | |
-| 0.2 | `/uw selftest` | All lines ✔ (including `Fog and sky data pack loaded`), ending `Self-test passed.` A line says whether the weather resource pack is loaded for you. | |
-| 0.2a | Join with a client: accept the weather pack prompt (it comes next to the Items pack). `/uw pack` | `You have the weather resource pack.` and `Sky look: plain` in clear weather. Declining the pack: the message says not loaded; effects fall back to particles and vanilla sounds. | |
-| 0.3 | `/uw debug on` | Action bar every 0.5 s: `region · belt | °C | condition | p s f(source) | wind →dir | season dN`. A `*` after the belt means it came from the biome (no map). | |
+| 0.2 | `/climate selftest` | All lines ✔ (including `Fog and sky data pack loaded`), ending `Self-test passed.` A line says whether the weather resource pack is loaded for you. | |
+| 0.2a | Join with a client: accept the weather pack prompt (it comes next to the Items pack). `/climate pack` | `You have the weather resource pack.` and `Sky look: plain` in clear weather. Declining the pack: the message says not loaded; effects fall back to particles and vanilla sounds. | |
+| 0.3 | `/climate debug on` | Action bar every 0.5 s: `region · belt | °C | condition | p s f(source) | wind →dir | season dN`. A `*` after the belt means it came from the biome (no map). | |
 | 0.4 | `/gamerule advance_time true` (or your server's day-cycle rule) and note `/time query daytime`. | Time advances; the HUD temperature drifts with time of day. | |
-| 0.5 | Useful tools for later cases: `/uw timescale 60` speeds systems 60×; `/uw wind set <from°> <0..1.5>` holds the wind; `/uw system spawn <type> [radius] [intensity] [minutes]` puts a system on you; `/uw system clear` empties the sky; `/uw fog <profile> [density]`/`auto`; `/uw event start <key> [natural]`. | | |
+| 0.5 | Useful tools for later cases: `/climate timescale 60` speeds systems 60×; `/climate wind set <from°> <0..1.5>` holds the wind; `/climate system spawn <type> [radius] [intensity] [minutes]` puts a system on you; `/climate system clear` empties the sky; `/climate fog <profile> [density]`/`auto`; `/climate event start <key> [natural]`. | | |
 
-Reset between sections: `/uw system clear`, `/uw wind reset`, `/uw timescale 1`, `/uw fog auto`, `/uw event stop all`.
+Reset between sections: `/climate system clear`, `/climate wind reset`, `/climate timescale 1`, `/climate fog auto`, `/climate event stop all`.
 
 ## 1. Calendar and seasons
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
-| 1.1 | `/uw season` | Season, day of season, seasonal swing (−1…+1) and offset. | |
-| 1.2 | `/uw season set summer 4` | `Now Summer, day 4.` Every player in the world sees `Summer has come.` (if `announce-seasons`). Swing close to +1. | |
-| 1.3 | `/uw season set winter 4`, then `/uw temp` | Swing close to −1; the `season` term is negative and equals −(belt seasonal) × ~1. | |
-| 1.4 | `/uw season skip 8` from winter day 4 | Spring day 4 (the year wraps). | |
+| 1.1 | `/climate season` | Season, day of season, seasonal swing (−1…+1) and offset. | |
+| 1.2 | `/climate season set summer 4` | `Now Summer, day 4.` Every player in the world sees the title `Summer` with a subtitle and the chat line `Summer has come.` (if `announce-seasons`). Swing close to +1. | |
+| 1.3 | `/climate season set winter 4`, then `/climate temp` | Swing close to −1; the `season` term is negative and equals −(belt seasonal) × ~1. | |
+| 1.4 | `/climate season skip 8` from winter day 4 | Spring day 4 (the year wraps). | |
 | 1.5 | `/time add 24000` | Day of season +1; at the last day of a season, the next season begins and is announced. | |
-| 1.6 | Restart the server. | `/uw season` shows the same season and day (offset saved in `data.yml`). | |
-| 1.7 | Edit `climate.yml`: summer `days: 2`. `/uw reload`, `/uw season` | Year length shrinks; season boundaries follow. Restore afterwards. | |
-| 1.8 | PlaceholderAPI: `/papi parse me %ucweather_season% %ucweather_season_day% %ucweather_day%` | Matches `/uw season`. | |
+| 1.6 | Restart the server. | `/climate season` shows the same season and day (offset saved in `data.yml`). | |
+| 1.7 | Stand outdoors with `/climate debug off`. | The action bar reads `Summer — Clear` (season coloured), refreshed each second. Start `/climate event start heat_wave` here: `· Heat wave 12m 3s` is appended and counts down. | |
+| 1.8 | `/climate hud off`, rejoin, `/climate hud on`. | The line goes and stays gone after rejoining; it comes back with `hud on`. | |
+| 1.9 | With the line showing, trigger another plugin's action bar (Skills damage meter, a ship's speed readout). | That message shows for its 3 seconds without flicker; the season line returns after. | |
+| 1.10 | Set `language: uk` in config.yml and `/climate reload`. | The line, menu, season title and event lines are Ukrainian (`Літо — Ясно`). | |
+| 1.7 | Edit `climate.yml`: summer `days: 2`. `/climate reload`, `/climate season` | Year length shrinks; season boundaries follow. Restore afterwards. | |
+| 1.8 | PlaceholderAPI: `/papi parse me %climate_season% %climate_season_day% %climate_day%` | Matches `/climate season`. | |
 
 ## 2. Temperature
 
-Use `/uw temp`. It prints every term: mean, season, day, altitude, weather, events, shelter or cave, fire, felt.
+Use `/climate temp`. It prints every term: mean, season, day, altitude, weather, events, shelter or cave, fire, felt.
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
@@ -53,18 +57,18 @@ Use `/uw temp`. It prints every term: mean, season, day, altitude, weather, even
 | 2.3 **(map)** | Teleport to Floes or Glacier (polar), winter night. | Below −25 °C; conditions include `cold`. | |
 | 2.4 **(map)** | Pyre or Starfall (tropical) in winter. | Season term ≈ −2: tropics barely change. | |
 | 2.5 | Climb 100 blocks straight up (pillar or `/tp ~ ~100 ~`). | Altitude term ≈ −6 more. | |
-| 2.6 | `/uw system spawn thunderstorm 200 1 10` on you. | Weather term −3 (rain) −2 (storm), no sun bonus. | |
+| 2.6 | `/climate system spawn thunderstorm 200 1 10` on you. | Weather term −3 (rain) −2 (storm), no sun bonus. | |
 | 2.7 | Build a roof over you (any block above). | `Exposed to sky: false`; shelter term pulls 40% toward 16 °C. | |
 | 2.8 **(map)** | Go down a cave more than 8 blocks below the surface. | Shelter/cave term pulls 80% toward mean + altitude; day/night no longer matters. | |
 | 2.9 | In the cold (felt below about 2 °C), place a campfire within 3 blocks. | `fire +12`; felt temperature rises; `cold` condition clears. | |
-| 2.10 | `/uw event start heat_wave` then `/uw temp` | Events term rises to +9 over ~1 min (ramp). `/uw event stop heat_wave` drops it. | |
+| 2.10 | `/climate event start heat_wave` then `/climate temp` | Events term rises to +9 over ~1 min (ramp). `/climate event stop heat_wave` drops it. | |
 | 2.11 (no map) | Without Natural Resources, stand in a desert, then snowy plains. | HUD belt shows `subtropical*`/`tropical*` and `subarctic*`/`polar*`; temperatures follow. | |
 
 ## 3. Local rain and snow
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
-| 3.1 | `/uw system clear`, `/uw wind set 0 0`, `/uw system spawn shower 150 0.9 10` | Within 0.5 s it rains for you; HUD `p` ≥ 0.25, condition `rain`. | |
+| 3.1 | `/climate system clear`, `/climate wind set 0 0`, `/climate system spawn shower 150 0.9 10` | Within 0.5 s it rains for you; HUD `p` ≥ 0.25, condition `rain`. | |
 | 3.2 | Walk 200 blocks away from where you spawned it. | Rain stops when `p` drops below 0.25. Global weather stays clear (`/weather query` style checks: other players far away see no rain). | |
 | 3.3 | Two players: A inside the shower, B 400 blocks away. | A sees rain, B does not (per-player weather). | |
 | 3.4 | In a snowy biome (snowy plains), spawn a shower. | Client shows snow (biome precipitation), conditions `snow`. | |
@@ -78,20 +82,20 @@ Use `/uw temp`. It prints every term: mean, season, day, altitude, weather, even
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
-| 4.1 | `/uw system list` | Systems spread over the bounds; counts per type at or under `max × season multiplier`. | |
-| 4.2 | `/uw wind set 270 1`, `/uw timescale 10`, spawn a shower; `/uw system here` every 10 s. | It moves east about 30 blocks per real second (3 b/s × 10). | |
-| 4.3 | `/uw timescale 0` | Systems freeze; no new spawns. | |
+| 4.1 | `/climate system list` | Systems spread over the bounds; counts per type at or under `max × season multiplier`. | |
+| 4.2 | `/climate wind set 270 1`, `/climate timescale 10`, spawn a shower; `/climate system here` every 10 s. | It moves east about 30 blocks per real second (3 b/s × 10). | |
+| 4.3 | `/climate timescale 0` | Systems freeze; no new spawns. | |
 | 4.4 | Spawn `cyclone 800 1 30` with wind 0. Walk out from the centre: 0, 100, 200, 600 blocks. | Centre (eye): light weather and calm. Around 100–200 blocks (eyewall): heaviest rain, storm, wind. Fading out to 800. Wind direction counter-clockwise (east of the eye it blows north). | |
-| 4.5 **(map)** | Spawn a cyclone over land (`/uw system spawn cyclone` on land), `/uw timescale 60`. | `/uw system list` strength halves every 5 simulated minutes; it disappears below 5%. | |
-| 4.6 **(map)** | Summer, `/uw timescale 60`, wait 2 min, `/uw system list`. | Cyclones only over open sea in subtropical or tropical belts; thunderstorms none in polar or subarctic. | |
-| 4.7 | Winter: `/uw season set winter`, `/uw system clear`, `/uw timescale 60`, wait. | No (or very few) thunderstorms; more fronts. | |
+| 4.5 **(map)** | Spawn a cyclone over land (`/climate system spawn cyclone` on land), `/climate timescale 60`. | `/climate system list` strength halves every 5 simulated minutes; it disappears below 5%. | |
+| 4.6 **(map)** | Summer, `/climate timescale 60`, wait 2 min, `/climate system list`. | Cyclones only over open sea in subtropical or tropical belts; thunderstorms none in polar or subarctic. | |
+| 4.7 | Winter: `/climate season set winter`, `/climate system clear`, `/climate timescale 60`, wait. | No (or very few) thunderstorms; more fronts. | |
 | 4.8 | Unit tests: `sh gradlew test` | `ModelTest` (14) and `ConfigFilesTest` (3) pass: calendar, temperature terms, profiles, drift, cyclone spin and placement, seasons, a 24-hour stability run. | |
 
 ## 5. Wind
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
-| 5.1 | `/uw wind set 270 1` outdoors. | Nearby players can see pale wind particles; HUD wind `1.00→E`; `windy` condition. | |
+| 5.1 | `/climate wind set 270 1` outdoors. | Nearby players can see pale wind particles; HUD wind `1.00→E`; `windy` condition. | |
 | 5.2 | Face east and walk; check speed with `/attribute @s minecraft:movement_speed get`. | About +12% while facing downwind; about −8% facing west. Under 0.45 strength no change. | |
 | 5.3 | Go under a roof. | Modifier removed; no particles; no wind sound. | |
 | 5.4 | Wind ≥ 0.65: listen. Then step under a roof. | A low wind ambience from upwind about every 7 s (pack: soul-sand-valley and elytra wind; without the pack: elytra flying). Under the roof it stops at once. | |
@@ -101,39 +105,39 @@ Use `/uw temp`. It prints every term: mean, season, day, altitude, weather, even
 
 ## 6. Fog
 
-Fog is real client fog (like the nether's), per player, drawn by moving the player's clock into a range the plugin's data pack fills with that look. No resource pack is needed. While a fog shows, `/uw pack` reports a slot number; in clear weather `plain`. The time of day and moon phase must not change when fog comes and goes.
+Fog is real client fog (like the nether's), per player, drawn by moving the player's clock into a range the plugin's data pack fills with that look. No resource pack is needed. While a fog shows, `/climate pack` reports a slot number; in clear weather `plain`. The time of day and moon phase must not change when fog comes and goes.
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
 | 6.1 | Pale garden biome (`/locate biome minecraft:pale_garden`). | Thick grey fog closing in at about 10–20 blocks; distant terrain and the sky fade to grey; HUD `f0.85(biome)` × season fog. | |
 | 6.2 | Snowy slopes, grove, swamp, mangrove swamp. | Persistent fog with their colours (white haze, green-grey swamp). | |
-| 6.3 | Autumn vs summer in the same biome (`/uw season set`). | Fog nearer in autumn (×1.3) than summer (×0.7). | |
+| 6.3 | Autumn vs summer in the same biome (`/climate season set`). | Fog nearer in autumn (×1.3) than summer (×0.7). | |
 | 6.4 **(map)** | Stand on a beach or within 32 blocks of open sea, at 06:30 (`/time set 500`), then 18:30 (`/time set 12500`). | Sea mist thick at dawn, thin in the evening (floor 0.3). Inland 100 blocks: none. Under a roof: none. | |
 | 6.5 (no map) | Beach biome. | Shore fog via the beach-biome fallback. | |
-| 6.6 | `/uw system spawn fog_bank 300 1 10` | Mist with source `fog bank`. | |
+| 6.6 | `/climate system spawn fog_bank 300 1 10` | Mist with source `fog bank`. | |
 | 6.7 | Spawn a thunderstorm. | Darker `storm` fog, grey sky and clouds, scaled by precipitation (0.35). | |
-| 6.8 | `/uw fog ash 1`, `/uw fog sand 1`, `/uw fog mist 0.3`, `/uw fog off`, `/uw fog auto` | Ash: near-black fog at ~7 blocks, orange-lit ground, falling ash. Sand: orange fog at ~6 blocks with dust. Mist 0.3: a light haze far out. Off hides fog; auto restores. Note `/time query daytime` before and after: unchanged; the moon phase at night is unchanged. | |
-| 6.9 | Fog at night: `/time set 18000`, `/uw fog mist 1`. | Fog is dark, not glowing (night still darkens it). | |
+| 6.8 | `/climate fog ash 1`, `/climate fog sand 1`, `/climate fog mist 0.3`, `/climate fog off`, `/climate fog auto` | Ash: near-black fog at ~7 blocks, orange-lit ground, falling ash. Sand: orange fog at ~6 blocks with dust. Mist 0.3: a light haze far out. Off hides fog; auto restores. Note `/time query daytime` before and after: unchanged; the moon phase at night is unchanged. | |
+| 6.9 | Fog at night: `/time set 18000`, `/climate fog mist 1`. | Fog is dark, not glowing (night still darkens it). | |
 | 6.10 | Go down a cave more than 8 blocks below the surface in a foggy biome. | No fog underground. | |
-| 6.11 | Set `fog.enabled: false`, `/uw reload`. | No fog anywhere; `/uw pack` shows `plain`. Restore. | |
-| 6.12 | Change a profile colour in config.yml, `/uw reload`, then restart. | After reload: a warning only if profiles were added or renamed; the colour changes after the restart. | |
+| 6.11 | Set `fog.enabled: false`, `/climate reload`. | No fog anywhere; `/climate pack` shows `plain`. Restore. | |
+| 6.12 | Change a profile colour in config.yml, `/climate reload`, then restart. | After reload: a warning only if profiles were added or renamed; the colour changes after the restart. | |
 
 ## 7. Lightning
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
-| 7.1 | `/uw system spawn thunderstorm 250 1 10` | Strikes 40–160 blocks away, about 4 per minute at storm 1 (roughly 2 per 30 s). Thunder sound. | |
+| 7.1 | `/climate system spawn thunderstorm 250 1 10` | Strikes 40–160 blocks away, about 4 per minute at storm 1 (roughly 2 per 30 s). Thunder sound. | |
 | 7.2 | `rain.real-lightning: false` (default). | Strikes set no fires and charge no creepers. | |
-| 7.3 | `rain.real-lightning: true`, `/uw reload`. | Strikes can ignite grass. Restore false. | |
+| 7.3 | `rain.real-lightning: true`, `/climate reload`. | Strikes can ignite grass. Restore false. | |
 
 ## 8. Buffs and debuffs
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
 | 8.1 | Thunderstorm on you, outdoors. | Slowness I (ambient, no particles) while in it; fades within ~4 s of leaving. | |
-| 8.2 | Winter night in a cold belt, shower, wind ≥ 0.6 (`/uw wind set 0 0.9`). | Conditions `snow, blizzard`; Slowness II, Mining Fatigue; freeze ticks build (frost overlay). | |
+| 8.2 | Winter night in a cold belt, shower, wind ≥ 0.6 (`/climate wind set 0 0.9`). | Conditions `snow, blizzard`; Slowness II, Mining Fatigue; freeze ticks build (frost overlay). | |
 | 8.3 | Felt ≤ −8 °C indoors (cold belt, winter night). | Mining Fatigue; light freezing. A campfire nearby removes `cold`. | |
-| 8.4 | Felt ≥ 33 °C outdoors (`/uw event start heat_wave` in a hot belt at noon). | Hunger effect; hunger bar drains faster (exhaustion). | |
+| 8.4 | Felt ≥ 33 °C outdoors (`/climate event start heat_wave` in a hot belt at noon). | Hunger effect; hunger bar drains faster (exhaustion). | |
 | 8.5 | Drink a Slowness II potion, then stand in a storm. | The stronger potion is not replaced by the weather's Slowness I. | |
 | 8.6 | `effects.enabled: false`, reload. | No effects, no speed modifier. Restore. | |
 
@@ -143,9 +147,9 @@ Set `/gamerule random_tick_speed 300` (or the 26.4 name of `randomTickSpeed`) on
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
-| 9.1 | `/uw temp` in several places. | The last line lists growth percentages for wheat, carrots, melon stem, spruce sapling and cactus. | |
+| 9.1 | `/climate temp` in several places. | The last line lists growth percentages for wheat, carrots, melon stem, spruce sapling and cactus. | |
 | 9.2 | Plant 16 wheat at a spot at 20 °C and 16 at a spot at 5 °C (e.g. winter, or high up). Wait 2 min. | Warm plot near full growth; cold plot at roughly (5−3)/(12−3) ≈ 22% of the stages. | |
-| 9.3 | Same cold plot, add a flat glass roof three blocks up and close all four walls. | `/uw temp` detects the greenhouse and growth improves. Open the door and compare with a sheltered plot in the same chunk. | |
+| 9.3 | Same cold plot, add a flat glass roof three blocks up and close all four walls. | `/climate temp` detects the greenhouse and growth improves. Open the door and compare with a sheltered plot in the same chunk. | |
 | 9.4 | Below 3 °C (default curve min). | Wheat never grows; bone meal fails. | |
 | 9.5 | Spruce sapling at −2 °C. | Grows (hardy curve min −6). Oak sapling at −2 °C: never grows. | |
 | 9.6 | Cactus at 10 °C. | Never grows (heat-loving min 12). | |
@@ -156,28 +160,28 @@ Set `/gamerule random_tick_speed 300` (or the 26.4 name of `randomTickSpeed`) on
 
 ## 10. Events
 
-For each event: start with `/uw event start <key>` (forced, at your position or world-wide), check visuals, sounds, effects and cleanup, then `/uw event stop <key>` and check the end sound and cleanup. Then test the natural start: `/uw event start <key> natural` must refuse when its conditions do not hold and start when they do. `/uw event` shows running events and time left; `/uw event list` shows weights, season multipliers and cooldowns.
+For each event: start with `/climate event start <key>` (forced, at your position or world-wide), check visuals, sounds, effects and cleanup, then `/climate event stop <key>` and check the end sound and cleanup. Then test the natural start: `/climate event start <key> natural` must refuse when its conditions do not hold and start when they do. `/climate event` shows running events and time left; `/climate event list` shows weights, season multipliers and cooldowns.
 
 | # | Event | Steps | Expected | ✓ |
 |---|---|---|---|---|
-| 10.1 | solar_eclipse | `/time set 0`, then `/uw event start solar_eclipse`. | Title and a falling beacon sound. With the pack, a dark square moon touches the square sun and slides across it until midday. The sky stays bright until most of the sun is covered, then deepens to navy over the last moments. At totality (totality sound) the vanilla sun disappears and a square black moon in a square white corona takes its place. Stars come out and the land is as dark as night: monsters spawn naturally and zombies stand in the open without burning. Extra buffed hostiles come 16–32 blocks from survival players every 15 s, up to 8 near each player, including drowned in open water beside a ship. Beds refuse with "You can't sleep while the sun is dark." In the afternoon the moon slides off the other side and the eclipse ends at dusk (12000 ticks); undead burn again. `/uw event list` shows `5% per day`. Preview with `/uw fog eclipse 1` (totality) or `/uw fog eclipse 0.5` (half covered). | |
-| 10.2 | solar_eclipse | `/uw event start solar_eclipse natural` at 6000 ticks, and a plain start at night. | Natural is refused (dawn only, 0–1800 ticks). The plain start at night is refused (daylight only, 0–11000). Set `daily-chance: 1`, reload and `/time set 23900`: one eclipse starts by 1800 ticks, and there is no second roll that day. | |
-| 10.3 | volcanic_eruption | **(map)** `/uw volcano list` shows Pyre (built in). Stand 150 blocks from it (or `/uw volcano add` on a lava lake), start. | Warning 30 s: rumbling from the volcano's direction, smoke from the crater, camera shakes. Eruption: a blast heard from hundreds of blocks; with the pack a lava jet and a towering ash plume over the crater; lightning in the plume; large magma bombs arc out, explode at contact, excavate craters and leave hot lava. Dark ash fog and an orange-lit sky out to 600 blocks, temperature +5 near. End: bombs and models removed. | |
+| 10.1 | solar_eclipse | `/time set 0`, then `/climate event start solar_eclipse`. | Title and a falling beacon sound. With the pack, a dark square moon touches the square sun and slides across it until midday. The sky stays bright until most of the sun is covered, then deepens to navy over the last moments. At totality (totality sound) the vanilla sun disappears and a square black moon in a square white corona takes its place. Stars come out and the land is as dark as night: monsters spawn naturally and zombies stand in the open without burning. Extra buffed hostiles come 16–32 blocks from survival players every 15 s, up to 8 near each player, including drowned in open water beside a ship. Beds refuse with "You can't sleep while the sun is dark." In the afternoon the moon slides off the other side and the eclipse ends at dusk (12000 ticks); undead burn again. `/climate event list` shows `5% per day`. Preview with `/climate fog eclipse 1` (totality) or `/climate fog eclipse 0.5` (half covered). | |
+| 10.2 | solar_eclipse | `/climate event start solar_eclipse natural` at 6000 ticks, and a plain start at night. | Natural is refused (dawn only, 0–1800 ticks). The plain start at night is refused (daylight only, 0–11000). Set `daily-chance: 1`, reload and `/time set 23900`: one eclipse starts by 1800 ticks, and there is no second roll that day. | |
+| 10.3 | volcanic_eruption | **(map)** `/climate volcano list` shows Pyre (built in). Stand 150 blocks from it (or `/climate volcano add` on a lava lake), start. | Warning 30 s: rumbling from the volcano's direction, smoke from the crater, camera shakes. Eruption: a blast heard from hundreds of blocks; with the pack a lava jet and a towering ash plume over the crater; lightning in the plume; large magma bombs arc out, explode at contact, excavate craters and leave hot lava. Dark ash fog and an orange-lit sky out to 600 blocks, temperature +5 near. End: bombs and models removed. | |
 | 10.4 | volcanic_eruption | `natural` with no player within `trigger-distance` (600) of any volcano. | Refused. Within 600 of Pyre: starts. | |
 | 10.5 | volcanic_eruption | Set `bombs.fire: true`. | Bomb explosions can ignite surrounding terrain. Restore. | |
 | 10.6 | tsunami **(map)** | Stand on a beach a few blocks above sea level, drop some items and a boat nearby, start. | Message to get to high ground; bubbles and a whirlpool roar from the sea for 20 s while, with the pack, a wall of water rises ~110 blocks out. Then it rushes inland at 18 b/s with spray on the crest, crashes on the shore and shrinks as it runs up; it breaks on ground higher than its crest. Inside it: you, mobs, items and the boat are carried inland; 4 damage and Slowness II once per entity; fire put out. A player on ground above the crest is not touched. Both clients see real water moving inland. Inspect a previously dry block at the front and again after it drains. Existing ocean water remains. | |
 | 10.7 | tsunami | `natural` with every player inland or more than `height` (14) above sea level. | Refused. | |
-| 10.8 | heat_wave | Start in a temperate belt; `/uw temp` over 2 min; walk out past 900 blocks and back. | Events term ramps to +9 within 70% of 900 blocks, fading to the edge. It is also zero on ground of a belt not in the list, such as polar ground inside the radius. Growth curves shift; a pale warm haze on the horizon. Under open sky, drifting white ash and pale shimmer near the ground. Walking out shows "You leave the heat wave behind"; walking back in repeats the announcement. | |
+| 10.8 | heat_wave | Start in a temperate belt; `/climate temp` over 2 min; walk out past 900 blocks and back. | Events term ramps to +9 within 70% of 900 blocks, fading to the edge. It is also zero on ground of a belt not in the list, such as polar ground inside the radius. Growth curves shift; a pale warm haze on the horizon. Under open sky, drifting white ash and pale shimmer near the ground. Walking out shows "You leave the heat wave behind"; walking back in repeats the announcement. | |
 | 10.9 | cold_snap | Start in a boreal belt. | Events term −12; cold effects may start; a light frost haze. Under open sky, snowflakes and a puff of frosty breath every few seconds. A leave notice at the edge or the belt border. `natural` refused in polar (not listed) and in summer by weight 0. | |
 | 10.10 | sandstorm | Start in a desert. | Thick orange sand fog closing in at a few blocks, with blowing dust (0.95), strong wind along the prevailing direction, Slowness for exposed players, wind sound every 6 s. `natural` refused outside listed regions or biomes. | |
-| 10.11 | aurora | Night, cold belt, start. | Stars brighten in a violet sky. 48 panels form two stationary arcs of mint and violet light at a nominal distance of 160 blocks. Decline the pack and check the translucent vanilla ribbons. Shimmering chimes every 9 s. Toward dawn it fades. `natural` refused in daytime or in warm belts. Preview: `/uw fog aurora 1`. | |
+| 10.11 | aurora | Night, cold belt, start. | Stars brighten in a violet sky. 48 panels form two stationary arcs of mint and violet light at a nominal distance of 160 blocks. Decline the pack and check the translucent vanilla ribbons. Shimmering chimes every 9 s. Toward dawn it fades. `natural` refused in daytime or in warm belts. Preview: `/climate fog aurora 1`. | |
 | 10.12 | meteor_shower | Night (13000–20000), start; also try by day. | Refused by day or after 20000. Glowing meteors (~1.5/s, about two blocks, a magma core in an orange glass shell) cross your sky trailing an unbroken line of sparks, with a faint whoosh. Set `impacts.chance-per-minute: 1`, reload, restart the event. A large meteor falls 36–96 blocks away over about three seconds, trailing smoke and lava drips. A sonic boom comes before it lands, then a flash, debris, an expanding dust ring and a jolt. It drops nuggets or shards and leaves a meteorite of blackstone, basalt and magma around a magma core in the crater. Set `big-chance: 1`: a bigger red-shelled meteor, a wider crater on fire and two drops. Over water: a steam and spray column, no crater. On land where a protection plugin blocks the blast: no meteorite. `/time set 22000`: the shower thins and ends by 22500. Watch from beside a second player and confirm the same high streak and impact position. | |
-| 10.12a | blood_moon | `/time set 13000`, `/uw event start blood_moon`. | Title and a horn. Over ~40 s the moon (with the pack) turns from pale to blood red, the sky and fog go deep red and the ground takes red moonlight. Heartbeat ambience. Night monsters spawn with Strength and Speed, and every 20 s up to 3 more arrive near each survival player (cap 12), drowned at sea; with UCUCraft Mobs they wear blood moon variants. Beds refuse: "The blood moon keeps you awake." It ends at sunrise (23000). Preview with `/uw fog blood 1`. | |
-| 10.12b | blood_moon | `/uw event list`; set `nightly-chance: 1` and reload; wait for a full moon (day number divisible by 8) at 12500 ticks. | Listed as `35% per full_moon night`. Starts on its own between 12500 and 14500 on the full moon, not on other nights; no aurora that night. | |
+| 10.12a | blood_moon | `/time set 13000`, `/climate event start blood_moon`. | Title and a horn. Over ~40 s the moon (with the pack) turns from pale to blood red, the sky and fog go deep red and the ground takes red moonlight. Heartbeat ambience. Night monsters spawn with Strength and Speed, and every 20 s up to 3 more arrive near each survival player (cap 12), drowned at sea; with UCUCraft Mobs they wear blood moon variants. Beds refuse: "The blood moon keeps you awake." It ends at sunrise (23000). Preview with `/climate fog blood 1`. | |
+| 10.12b | blood_moon | `/climate event list`; set `nightly-chance: 1` and reload; wait for a full moon (day number divisible by 8) at 12500 ticks. | Listed as `35% per full_moon night`. Starts on its own between 12500 and 14500 on the full moon, not on other nights; no aurora that night. | |
 | 10.13 | scheduler | Set `scheduler.chance-per-check: 1`, `min-gap: 10s`, `check-interval: 10s`, reload; wait with **no player online**. | Events start on their own at map positions across the world (log line per start with coordinates), at most `max-concurrent`, respecting cooldowns and time/belt/region/coast conditions. Join and walk into one: its announcement appears on arrival. Restore defaults. | |
-| 10.14 | cooldowns | Stop an event, then `/uw event list`. | That event shows its cooldown; it does not start naturally until it passes. Cooldowns survive a restart. | |
-| 10.15 | Bukkit events | With a test plugin (or `/uw event start` and the console log): | `WeatherEventStartEvent` fires before start (cancel stops it: command says another plugin cancelled); `WeatherEventEndEvent` after the end; `SeasonChangeEvent` on season change. | |
-| 10.16 | reload during events | `/uw reload` with events running. | Events end cleanly (skies return, bombs, waves, curtains and plumes removed), cooldowns set. | |
+| 10.14 | cooldowns | Stop an event, then `/climate event list`. | That event shows its cooldown; it does not start naturally until it passes. Cooldowns survive a restart. | |
+| 10.15 | Bukkit events | With a test plugin (or `/climate event start` and the console log): | `WeatherEventStartEvent` fires before start (cancel stops it: command says another plugin cancelled); `WeatherEventEndEvent` after the end; `SeasonChangeEvent` on season change. | |
+| 10.16 | reload during events | `/climate reload` with events running. | Events end cleanly (skies return, bombs, waves, curtains and plumes removed), cooldowns set. | |
 | 10.17 | event sounds | Stand 200 blocks from an eruption or tsunami. | You still hear it, from its direction, quieter with distance (fades out at each sound's `range`). | |
 | 10.18 | crash cleanup | Kill the server (no clean stop) during an eruption, restart, visit the volcano. | No leftover plume or jet models: weather displays are not saved and strays are removed on chunk load. | |
 
@@ -185,9 +189,9 @@ For each event: start with `/uw event start <key>` (forced, at your position or 
 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
-| 11.1 | With Natural Resources: `/uw info` in several regions. | `Here: <region>, <belt>`, matching `/nres here`. | |
+| 11.1 | With Natural Resources: `/climate info` in several regions. | `Here: <region>, <belt>`, matching `/nres here`. | |
 | 11.2 | Remove Natural Resources, restart. | Plugin still runs; belts from biome temperature (`*` in HUD); shore fog from beach biomes; tsunami direction from ocean biomes; region modifiers inactive. | |
-| 11.3 | PlaceholderAPI: `%ucweather_temperature%`, `_temperature_int`, `_weather`, `_conditions`, `_wind`, `_wind_from`, `_region`, `_belt`, `_events`. | Match `/uw info` (values update every 0.5 s). | |
+| 11.3 | PlaceholderAPI: `%climate_temperature%`, `_temperature_int`, `_weather`, `_conditions`, `_wind`, `_wind_from`, `_region`, `_belt`, `_events`. | Match `/climate info` (values update every 0.5 s). | |
 | 11.4 | API: another plugin calls `Bukkit.getServicesManager().load(WeatherApi.class)`. | Returns season, temperature, local weather and events. | |
 
 ## 12. Performance
@@ -195,7 +199,7 @@ For each event: start with `/uw event start <key>` (forced, at your position or 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
 | 12.1 | 20 players or bots in the weather world, mixed weather, `/spark profiler start`, 5 min, with a thunderstorm and an eruption running. | UcucraftWeather under 1 ms per tick on average, no spikes over 5 ms. The plugin never loads chunks: check that the chunk count does not rise from weather alone. | |
-| 12.2 | `/uw timescale 60` for 5 min under spark. | Atmosphere tick stays small (systems are capped). | |
+| 12.2 | `/climate timescale 60` for 5 min under spark. | Atmosphere tick stays small (systems are capped). | |
 | 12.3 | Packet budget: one player in fog and wind. | At most one fog, one snow, `wind.particles.count` streaks and one leaf packet per particle interval (5 ticks). | |
 | 12.4 | 2,000 crops in random-tick range at `random_tick_speed` 300. | Growth temperature is cached per chunk (30 s): no measurable cost in spark beyond the event handler. | |
 
@@ -204,7 +208,7 @@ For each event: start with `/uw event start <key>` (forced, at your position or 
 | # | Steps | Expected | ✓ |
 |---|---|---|---|
 | 13.1 | Change season, add a volcano, trigger an event, restart. | Day offset, volcanoes and cooldowns are kept (`data.yml`). Systems are regenerated (with random ages), not restored. | |
-| 13.2 | `/uw reload` ten times. | One set of tasks (no doubled particles or effects). | |
+| 13.2 | `/climate reload` ten times. | One set of tasks (no doubled particles or effects). | |
 | 13.2a | Stop the server cleanly with players online in fog. | Their time resets (no stuck fog after a plugin-less restart). | |
 | 13.3 | Break a config value (e.g. `particle: NOT_A_PARTICLE`), reload. | A warning naming the key; a safe default is used; the plugin keeps running. | |
 | 13.4 | Remove a world from `worlds`, reload. | Weather stops there; players get their normal weather back. | |
@@ -213,10 +217,10 @@ For each event: start with `/uw event start <key>` (forced, at your position or 
 
 | Case | Steps and expected result |
 |---|---|
-| Player panel | Open `/uw` as a non-op. Compare temperature, wind and local events with `/uw info`. Open Field guide and verify the rules match the installed configuration. |
+| Player panel | Open `/climate` as a non-op. Compare temperature, wind and local events with `/climate info`. Open Field guide and verify the rules match the installed configuration. |
 | Snowy biomes | With drifting systems cleared, observe a snowy plains biome for six minutes. Most of the cycle has snow, with a clear break. A neighbouring ordinary plains biome receives no extra precipitation. Check the panel reports snow during a shower. |
-| Earthquake | Start `/uw event start earthquake`. Two grounded survival players at different distances receive successive tremors, debris and a brief jolt. Check a flying player and a player outside the radius. |
-| Volcano bounds and cooling | Run `/uw volcano add`, `/uw volcano bottom` in a lake and `/uw volcano top` at Y 124. Start an eruption. Observe the connected lake rising and widening one block per level up to Y 124. Stop the event. The raised layers drain top down. Only runoff and magma deposits cool into rock. Repeat with an unload, a restart and a player replacing a lava cell. Check adjacent natural lava and the replacement block. |
+| Earthquake | Start `/climate event start earthquake`. Two grounded survival players at different distances receive successive tremors, debris and a brief jolt. Check a flying player and a player outside the radius. |
+| Volcano bounds and cooling | Run `/climate volcano add`, `/climate volcano bottom` in a lake and `/climate volcano top` at Y 124. Start an eruption. Observe the connected lake rising and widening one block per level up to Y 124. Stop the event. The raised layers drain top down. Only runoff and magma deposits cool into rock. Repeat with an unload, a restart and a player replacing a lava cell. Check adjacent natural lava and the replacement block. |
 | Interrupted tsunami | Stop or reload while water is inland. Unload and revisit a wet chunk. Event water drains, with existing water and player replacements intact. |
 | Event haze | Run each event alone at its centre. Compare peak fog against its `fog.density` setting, with visibly lighter haze for meteors and aurora than for a tsunami or eruption. |
 
@@ -224,8 +228,8 @@ For each event: start with `/uw event start <key>` (forced, at your position or 
 
 | Check | Expected result |
 | --- | --- |
-| Check `/uw info` and `/uw` on two clients in one region, restart, then skip a day. | Same daily outlook in the region and after restart. The next day uses a new roll. Moving systems still change local conditions. |
-| On a test world, use the README earthquake schedule with the local biome and landmass, chance 1, interval 10s and min-gap 0s. | Wrong biome, season or island prevents a start. A matching player triggers one event. `/uw event list` shows that rule's timer after a restart. Verify a second island has its own cooldown. |
+| Check `/climate info` and `/climate` on two clients in one region, restart, then skip a day. | Same daily outlook in the region and after restart. The next day uses a new roll. Moving systems still change local conditions. |
+| On a test world, use the README earthquake schedule with the local biome and landmass, chance 1, interval 10s and min-gap 0s. | Wrong biome, season or island prevents a start. A matching player triggers one event. `/climate event list` shows that rule's timer after a restart. Verify a second island has its own cooldown. |
 | In survival compare standing, crouching, jumping and flying during a quake. | After the warning, the main front deals distance-scaled damage once. Bracing reduces it. Later fronts diminish and only jolt grounded players. |
 | Compare contact with natural and managed lava under identical conditions. | Extra damage applies to eruption cells. On open ground the front can move three steps per update. No global eruption appears even with old YAML. |
 | Run a wave diagonally into a ridge, then stop it. | Low water covers the swept strip, higher water recedes first and broken segments stay broken. Check cleanup after chunk reload. |
@@ -241,10 +245,10 @@ Needs Dynmap with `type: ucucraftweather` under components (see the README).
 |---|------|----------|---|
 | 14.1 | Start the server; open the map; open the layer picker. | Wind, Fog clouds, Cyclones and Event effects are listed; Cyclones and Event effects are on. `plugins/dynmap/web/ucucraft/weather_world.json` exists, has `cyclones`, `events` and `fogThreshold`, and is rewritten every 15 s. No tick spikes in `/spark tps` while it builds. | |
 | 14.2 | Turn on Wind. | A colour field with a legend (Wind %); calm air nearly clear over the terrain. Tapered white streamlines move downwind, faster and brighter in strong wind. | |
-| 14.3 | Hover over a cell, then stand there and run `/uw info`. | The map's wind % and direction match the in-game reading (within smoothing). | |
-| 14.4 | `/uw system spawn cyclone 600 1` and wait for the next refresh. | Spiral bands turn around a clear eye with a bright eyewall and a strength label. A forecast cone points along its motion; after a few refreshes a dotted track trails behind. The storm keeps moving between refreshes. | |
-| 14.5 | Turn on Fog clouds; `/uw event start volcanic_eruption` at Pyre. | Drifting cloud banks only where fog is at least 45% (hover shows the %): dark ash around the volcano, pale sea mist offshore. No clouds where fog is light. | |
-| 14.6 | With Event effects on, start each event with `/uw event start <key>`. | Eruption: amber warning pulse, then glow, lava bombs, lightning and an ash plume downwind. Tsunami: red dashed warning line, then crests moving landward. Earthquake: rings at each shock. Heat wave: shimmering rings. Cold snap: snowflakes. Sandstorm: swirling dust. Aurora (night, cold belt): green and violet ribbons along the belt. Eclipse: dim map and a shadow crossing west to east, darkest at totality. Blood moon: a pulsing red wash. Meteor shower: streaks. | |
+| 14.3 | Hover over a cell, then stand there and run `/climate info`. | The map's wind % and direction match the in-game reading (within smoothing). | |
+| 14.4 | `/climate system spawn cyclone 600 1` and wait for the next refresh. | Spiral bands turn around a clear eye with a bright eyewall and a strength label. A forecast cone points along its motion; after a few refreshes a dotted track trails behind. The storm keeps moving between refreshes. | |
+| 14.5 | Turn on Fog clouds; `/climate event start volcanic_eruption` at Pyre. | Drifting cloud banks only where fog is at least 45% (hover shows the %): dark ash around the volcano, pale sea mist offshore. No clouds where fog is light. | |
+| 14.6 | With Event effects on, start each event with `/climate event start <key>`. | Eruption: amber warning pulse, then glow, lava bombs, lightning and an ash plume downwind. Tsunami: red dashed warning line, then crests moving landward. Earthquake: rings at each shock. Heat wave: shimmering rings. Cold snap: snowflakes. Sandstorm: swirling dust. Aurora (night, cold belt): green and violet ribbons along the belt. Eclipse: dim map and a shadow crossing west to east, darkest at totality. Blood moon: a pulsing red wash. Meteor shower: streaks. | |
 | 14.7 | Switch between the flat and surface maps, zoom and pan. | Layers stay aligned with the terrain on both projections; circles become the map's ellipses; streamlines restart after each move. | |
 | 14.8 | Switch to the Nether. | No layer and no legend (no data for that world). | |
 | 14.9 | Add the `ucucrafttheme` component and reload Dynmap. | UCUCraft badge top left with a Snow switch; frosted blue zoom, layer, location, clock and sidebar panels; tab titled "UCUCraft · Sundered Sea map". Snow falls over the map and stops when switched off, and stays off after a reload of the page. | |

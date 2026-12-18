@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import net.ucucraft.weather.Lang;
 import net.ucucraft.weather.Settings;
 import net.ucucraft.weather.WeatherPlugin;
 import net.ucucraft.weather.model.Calendar;
@@ -16,13 +17,14 @@ import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 
 /** One reading supplies the screen and the standalone Paper dialog. */
-record WeatherReport(String region, String season, int day, int days, String headline, String conditions,
+record WeatherReport(String region, String season, int day, int days, String headlineKey, String headline, String conditions,
                      double felt, boolean exposed, String wind, double strength, double precipitation,
                      double clouds, String visibility, List<String> events, List<String> effects,
                      List<Outlook> forecast, List<Entry> guide) {
     record Entry(String name, String value) {}
     record Outlook(String season, int day, DailyWeather weather) {
-        String name() { return label(weather.name().toLowerCase(Locale.ROOT)); }
+        String key() { return weather.name().toLowerCase(Locale.ROOT); }
+        String name() { return Lang.get().name("outlook", key()); }
     }
 
     static WeatherReport read(WeatherPlugin plugin, Player p, WorldWeather w) {
@@ -32,23 +34,26 @@ record WeatherReport(String region, String season, int day, int days, String hea
         var snap = service.snapshot(w, loc, true);
         var date = snap.date();
         var fog = plugin.players().lastFog(p);
-        String visibility = fog == null || fog.density() < .03 ? "Clear air"
-            : label(fog.profile()) + " · " + percent(fog.density());
+        var lang = Lang.get();
+        String visibility = fog == null || fog.density() < .03 ? lang.text("ui.visibility-clear")
+            : lang.name("fog", fog.profile()) + " · " + percent(fog.density());
         List<String> effects = List.of();
         if (settings.effects.enabled() && p.getGameMode() != GameMode.CREATIVE && p.getGameMode() != GameMode.SPECTATOR)
             effects = settings.effects.rules().stream().filter(r -> r.matches(snap.conditions(), snap.exposed()))
                 .map(WeatherReport::effects).filter(name -> !name.isBlank()).toList();
         var active = service.events().active(w.world).stream().filter(e -> e.covers(loc))
-            .map(e -> label(e.key()) + " (" + Durations.format(e.remainingTicks() * 50) + ")").toList();
+            .map(e -> lang.name("event", e.key()) + " (" + Durations.format(e.remainingTicks() * 50) + ")").toList();
         var wind = snap.weather().wind();
         String region = snap.local().region();
         var forecast = settings.dailyWeather ? forecast(settings.calendar, date.day(), w.world.getSeed(),
             DailyWeather.region(region, loc.getBlockX(), loc.getBlockZ()), settings.climate.region(region).wetness()) : List.<Outlook>of();
-        return new WeatherReport(region == null ? snap.local().belt().displayName() : label(region),
-            date.season().displayName(), date.dayOfSeason()+1, date.season().days(),
-            label(Conditions.headline(snap.conditions()).key()),
-            names(snap.conditions().stream().map(Conditions::key).toList()), snap.felt(), snap.exposed(),
-            wind.length() < .005 ? "Calm" : "From " + Vec.compass(wind.heading()+180), wind.length(),
+        String headline = Conditions.headline(snap.conditions()).key();
+        return new WeatherReport(region == null ? lang.belt(snap.local().belt()) : Lang.label(region),
+            lang.season(date.season()), date.dayOfSeason()+1, date.season().days(),
+            headline, lang.name("condition", headline),
+            names("condition", snap.conditions().stream().map(Conditions::key).toList()), snap.felt(), snap.exposed(),
+            wind.length() < .005 ? lang.text("ui.wind-calm")
+                : lang.text("ui.wind-from", "direction", lang.name("compass", Vec.compass(wind.heading()+180))), wind.length(),
             snap.weather().precipitation(), snap.weather().cloud(), visibility, active, effects, forecast, guide(plugin));
     }
 
@@ -57,77 +62,76 @@ record WeatherReport(String region, String season, int day, int days, String hea
         var days = new ArrayList<Outlook>();
         for (int i = 0; i < 4; i++) {
             var date = calendar.date(0, today+i);
-            days.add(new Outlook(date.season().displayName(), date.dayOfSeason()+1,
+            days.add(new Outlook(Lang.get().season(date.season()), date.dayOfSeason()+1,
                 DailyWeather.forecast(seed, date.day(), region, date.season().key(), wetness)));
         }
         return List.copyOf(days);
     }
 
     String degrees() { return String.format(Locale.ROOT, "%.1f °C", felt); }
-    String cover() { return exposed ? "Open sky" : "Sheltered"; }
-    String date() { return season + " · Day " + day + " of " + days; }
+    String cover() { return Lang.get().text(exposed ? "ui.open-sky" : "ui.sheltered"); }
+    String date() { return Lang.get().text("ui.date", "season", season, "day", String.valueOf(day), "days", String.valueOf(days)); }
     String today() { return forecast.getFirst().name(); }
     /** The whole forecast on one line, for the dialog. */
     String outlook() {
-        return today() + " today, then " + forecast.stream().skip(1).map(d -> d.name().toLowerCase(Locale.ROOT))
-            .collect(Collectors.joining(", "));
+        return Lang.get().text("ui.outlook-line", "today", today(), "next", forecast.stream().skip(1)
+            .map(d -> d.name().toLowerCase(Locale.ROOT)).collect(Collectors.joining(", ")));
     }
     static String percent(double value) { return Math.round(100 * value) + "%"; }
 
     List<Entry> summary() {
         var rows = new ArrayList<Entry>();
         rows.add(new Entry(date(), region));
-        if (!forecast.isEmpty()) rows.add(new Entry("Regional outlook", outlook()));
+        if (!forecast.isEmpty()) rows.add(new Entry(Lang.get().text("ui.regional-outlook"), outlook()));
         rows.addAll(details());
         return rows;
     }
 
     List<Entry> details() {
-        return List.of(new Entry("Events here", events.isEmpty() ? "None" : String.join(", ", events)),
-            new Entry("Climate effects", effects.isEmpty() ? "None" : String.join(" · ", effects)),
-            new Entry("Current conditions", conditions),
-            new Entry("Exposure", cover() + " · Feels like " + degrees()),
-            new Entry("Wind", wind + " · " + percent(strength) + " strength"),
-            new Entry("Visibility", visibility));
+        var lang = Lang.get();
+        String none = lang.text("ui.none");
+        return List.of(new Entry(lang.text("ui.events-here"), events.isEmpty() ? none : String.join(", ", events)),
+            new Entry(lang.text("ui.climate-effects"), effects.isEmpty() ? none : String.join(" · ", effects)),
+            new Entry(lang.text("ui.current-conditions"), conditions),
+            new Entry(lang.text("ui.exposure"), lang.text("ui.exposure-value", "cover", cover(), "temperature", degrees())),
+            new Entry(lang.text("ui.wind"), lang.text("ui.wind-value", "wind", wind, "strength", percent(strength))),
+            new Entry(lang.text("ui.visibility"), visibility));
     }
 
     private static List<Entry> guide(WeatherPlugin plugin) {
         var rows = new ArrayList<Entry>();
         var service = plugin.service();
         var settings = service.settings();
-        rows.add(new Entry("Weather systems", names(settings.systemTypes.stream().map(t -> t.key()).toList())));
-        rows.add(new Entry("Events", names(service.events().types().stream().filter(t -> t.enabled).map(t -> t.key).toList())));
-        if (settings.greenhouses) rows.add(new Entry("Greenhouse", "Close all walls under a flat glass roof to buffer crop temperatures."));
+        var lang = Lang.get();
+        rows.add(new Entry(lang.text("ui.guide.systems"), names("system", settings.systemTypes.stream().map(t -> t.key()).toList())));
+        rows.add(new Entry(lang.text("ui.guide.events"), names("event", service.events().types().stream().filter(t -> t.enabled).map(t -> t.key).toList())));
+        if (settings.greenhouses) rows.add(new Entry(lang.text("ui.guide.greenhouse"), lang.text("ui.guide.greenhouse-tip")));
         if (service.events().types().stream().anyMatch(t -> t.enabled && t.key.equals("earthquake")))
-            rows.add(new Entry("Earthquakes", "Crouch to brace for the main shock and aftershocks."));
+            rows.add(new Entry(lang.text("ui.guide.earthquakes"), lang.text("ui.guide.earthquakes-tip")));
         if (settings.effects.enabled()) {
-            rows.add(new Entry("Slippery ground", "Sprinting carries you farther outdoors. Sneak to keep your footing."));
+            rows.add(new Entry(lang.text("ui.guide.slippery"), lang.text("ui.guide.slippery-tip")));
             for (var rule : settings.effects.rules()) {
-                String when = names(rule.when().stream().map(Conditions::key).toList());
-                if (rule.exposed() != null) when += rule.exposed() ? " outdoors" : " under cover";
+                String when = names("condition", rule.when().stream().map(Conditions::key).toList());
+                if (rule.exposed() != null) when = lang.text(rule.exposed() ? "ui.guide.outdoors" : "ui.guide.under-cover", "conditions", when);
                 rows.add(new Entry(when, effects(rule)));
             }
-            if (settings.effects.windSpeed().enabled()) rows.add(new Entry("Wind outdoors", "A tailwind speeds you up. A headwind slows you down."));
-        } else rows.add(new Entry("Climate effects", "Disabled"));
+            if (settings.effects.windSpeed().enabled()) rows.add(new Entry(lang.text("ui.guide.wind"), lang.text("ui.guide.wind-tip")));
+        } else rows.add(new Entry(lang.text("ui.climate-effects"), lang.text("ui.disabled")));
         return List.copyOf(rows);
     }
 
     private static String effects(Settings.Rule rule) {
         var labels = new ArrayList<String>();
-        for (var effect : rule.effects()) labels.add(label(effect.type().getKey().getKey()) + " " + (effect.amplifier() + 1));
-        if (rule.freezeTicks() > 0) labels.add("Freezing");
-        if (rule.exhaustion() > 0) labels.add("Extra exhaustion");
+        var lang = Lang.get();
+        for (var effect : rule.effects()) labels.add(lang.name("effect", effect.type().getKey().getKey()) + " " + (effect.amplifier() + 1));
+        if (rule.freezeTicks() > 0) labels.add(lang.text("ui.freezing"));
+        if (rule.exhaustion() > 0) labels.add(lang.text("ui.exhaustion"));
         return String.join(" · ", labels);
     }
 
-    private static String names(List<String> keys) {
-        return keys.stream().map(WeatherReport::label).collect(Collectors.joining(", "));
-    }
-
-    private static String label(String key) {
-        if (key == null || key.isBlank()) return "Unknown";
-        String words = key.replace('_', ' ');
-        return Character.toUpperCase(words.charAt(0)) + words.substring(1);
+    private static String names(String category, List<String> keys) {
+        var lang = Lang.get();
+        return keys.stream().map(key -> lang.name(category, key)).collect(Collectors.joining(", "));
     }
 
 }

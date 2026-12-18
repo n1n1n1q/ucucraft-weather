@@ -3,8 +3,6 @@ package net.ucucraft.weather;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Logger;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.ucucraft.weather.api.SeasonChangeEvent;
 import net.ucucraft.weather.event.EventManager;
 import net.ucucraft.weather.model.*;
@@ -155,9 +153,24 @@ public final class WeatherService {
         String from = w.seasonIndex < 0 ? date.season().key() : settings.calendar.seasons().get(w.seasonIndex).key();
         w.seasonIndex = date.seasonIndex();
         Bukkit.getPluginManager().callEvent(new SeasonChangeEvent(w.world, from, date.season().key()));
-        if (settings.announceSeasons)
-            for (var p : w.world.getPlayers())
-                p.sendMessage(Component.text(date.season().displayName() + " has come.", NamedTextColor.GOLD));
+        if (settings.announceSeasons) announceSeason(w, date);
+    }
+
+    /** A title across the screen and a chat line, for everyone in the world. */
+    private void announceSeason(WorldWeather w, Calendar.Date date) {
+        var lang = Lang.get();
+        String key = date.season().key();
+        String name = lang.season(date.season());
+        String days = String.valueOf(date.season().days());
+        var title = net.kyori.adventure.title.Title.title(
+            lang.plain(lang.has("season.title." + key) ? "season.title." + key : "season.title.default", "season", name),
+            lang.plain(lang.has("season.subtitle." + key) ? "season.subtitle." + key : "season.subtitle.default", "season", name, "days", days),
+            net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(800), java.time.Duration.ofSeconds(4),
+                java.time.Duration.ofMillis(1200)));
+        for (var p : w.world.getPlayers()) {
+            p.showTitle(title);
+            lang.send(p, "season.chat", "season", name, "days", days);
+        }
     }
 
     /** Moves the calendar so today is the given day of the given season. */

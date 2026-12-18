@@ -6,23 +6,23 @@ The test protocol is [docs/TEST_PROTOCOL.md](docs/TEST_PROTOCOL.md).
 
 ## Weather menu
 
-Run `/uw` to see local weather, the season, felt temperature, shelter, wind, precipitation, cloud cover and visibility. Select the events and effects card for full details and live countdowns. **Four-day outlook** shows today and the next three in-game days for the current region. It follows the season calendar, including day skips. A passing storm or local event can still change actual conditions. The forecast button disappears when daily weather is disabled.
+Run `/climate` to see local weather, the season, felt temperature, shelter, wind, precipitation, cloud cover and visibility. Select the events and effects card for full details and live countdowns. **Four-day outlook** shows today and the next three in-game days for the current region. It follows the season calendar, including day skips. A passing storm or local event can still change actual conditions. The forecast button disappears when daily weather is disabled.
 
-Open **Field guide** or run `/uw guide` for weather systems, enabled events, greenhouse instructions and climate effects. Scroll with the mouse wheel, click to select, sneak to go back and press F to close. `/uw info` still prints a reading in chat.
+Open **Field guide** or run `/climate guide` for weather systems, enabled events, greenhouse instructions and climate effects. Scroll with the mouse wheel, click to select, sneak to go back and press F to close. `/climate info` still prints a reading in chat.
 
 Install the matching Countries and Weather builds together for the shared overlay. Countries supplies the cursor, screen size, theme and UI pack. Its pack prompt, combat restrictions and interruption settings apply to Weather too. Weather's separate effects pack controls sky, sound and event visuals. Weather uses Paper dialogs for local conditions and the guide when Countries is absent, and also while the overlay cannot open: aboard a ship or other vehicle, in water, gliding, on fire or just after taking damage.
 
 ## Regional weather and Dynmap
 
-Use `/uw` to see today's regional outlook alongside the current weather. At dawn the calendar picks a new outlook from the world seed, day and region. Open water and unmapped terrain use 768-block sectors. The outlook survives a restart and follows calendar skips. A rainy day supplies baseline precipitation, a windy day strengthens light winds, and a misty day adds fog. Hot and frosty days shift temperatures by +4 and −5 °C. Fair days leave moving weather systems in control.
+Use `/climate` to see today's regional outlook alongside the current weather. At dawn the calendar picks a new outlook from the world seed, day and region. Open water and unmapped terrain use 768-block sectors. The outlook survives a restart and follows calendar skips. A rainy day supplies baseline precipitation, a windy day strengthens light winds, and a misty day adds fog. Hot and frosty days shift temperatures by +4 and −5 °C. Fair days leave moving weather systems in control.
 
 Spring rain and winter snow can make exposed ground slippery. Sprinting adds momentum on slippery ground. Walking or sneaking avoids it. Summer heat costs extra exhaustion while sprinting outside. Autumn favours stronger winds. Watch for spring petals, summer fireflies, autumn leaves and winter flurries. Tune `particle-density` from 0 to 3 for ambient weather, wave spray and quake debris.
 
 In cold belts, exposed coastal source water near players freezes at −3 °C and thaws at +2 °C. Only ice created by Weather is tracked in the chunk. Disabling `shore-ice` thaws tracked ice gradually as chunks load. The `daily-weather`, `greenhouses` and `shore-ice` switches default to true.
 
-**Greenhouses** work with a flat glass or stained glass ceiling 2–6 blocks above the crop. Enclose a rectangular interior up to 11 × 11 with solid opaque blocks, glass, panes or closed doors from crop height to the roof. Run `/uw temp` inside at crop height to check the enclosure. Weather pulls the growth temperature 80% toward 22 °C. The separate Natural Resources plant rules still apply.
+**Greenhouses** work with a flat glass or stained glass ceiling 2–6 blocks above the crop. Enclose a rectangular interior up to 11 × 11 with solid opaque blocks, glass, panes or closed doors from crop height to the roof. Run `/climate temp` inside at crop height to check the enclosure. Weather pulls the growth temperature 80% toward 22 °C. The separate Natural Resources plant rules still apply.
 
-**Dynmap** is optional. Events, cyclones and Blight appear as animations without outlines (below), and the hover readout names them with the time left. With the updated UCUCraftWorldEvents plugin, Blight uses its affected chunk bounds; older versions supply a server-wide status that shows in the readout. Regional weather (hidden by default) shades each cell with an outdoor sample and its wind. The grid is capped at 20 × 20 cells per world. Change `dynmap.grid-spacing` (896 blocks), `dynmap.refresh-seconds` (10) or `dynmap.enabled` in config.yml and run `/uw reload`.
+**Dynmap** is optional. Events, cyclones and Blight appear as animations without outlines (below), and the hover readout names them with the time left. With the updated UcucraftWorldEvents plugin, Blight uses its affected chunk bounds; older versions supply a server-wide status that shows in the readout. Regional weather (hidden by default) shades each cell with an outdoor sample and its wind. The grid is capped at 20 × 20 cells per world. Change `dynmap.grid-spacing` (896 blocks), `dynmap.refresh-seconds` (10) or `dynmap.enabled` in config.yml and run `/climate reload`.
 
 **Animated layers.** A map script adds four layers. Hover over any of them for the wind, fog, cyclone and events under the pointer.
 
@@ -56,7 +56,7 @@ Weather layer keys: `refresh` (seconds), `opacity` (wind colour, 0.55), `fog-opa
 
 ### Scheduling by biome and landmass
 
-Run `/uw info` at the destination for its biome and landmass ID. In events.yml, add named schedules under the event you want to control. For example, replace the example island ID with your own.
+Run `/climate info` at the destination for its biome and landmass ID. In events.yml, add named schedules under the event you want to control. For example, replace the example island ID with your own.
 
 ```yaml
 events:
@@ -71,7 +71,7 @@ events:
         cooldown: 2h
 ```
 
-Each rule gets one roll per eligible interval, independent of player count. All supplied filters must match the same player. Omitted lists match everything. Use separate rule names for independent clocks. The next roll and cooldown persist per world, event and rule. `/uw event list` shows their timers. A named schedule replaces that event's weighted or nightly roll. Other events keep their normal rolls. The world concurrency limit, minimum gap, event-specific targeting and one active instance per event type still apply. Global sky events retain their normal reach. Volcanoes need a matching player near a usable vent. Manual starts bypass schedule filters.
+Each rule gets one roll per eligible interval, independent of player count. All supplied filters must match the same player. Omitted lists match everything. Use separate rule names for independent clocks. The next roll and cooldown persist per world, event and rule. `/climate event list` shows their timers. A named schedule replaces that event's weighted or nightly roll. Other events keep their normal rolls. The world concurrency limit, minimum gap, event-specific targeting and one active instance per event type still apply. Global sky events retain their normal reach. Volcanoes need a matching player near a usable vent. Manual starts bypass schedule filters.
 
 Landmasses come from connected dry terrain sampled every 32 blocks on the default Natural Resources map. Narrow channels and small islands may merge or disappear. IDs use the first dry sample and can change with map bounds or terrain data. A nearby shoreline shares the island ID. Other areas report `sea` or `unmapped`. Without Natural Resources, use biome filters.
 
@@ -139,7 +139,7 @@ The 26.x client takes fog colour and distance, sky colour, sky light and the sun
 - **Server darkness.** The 26.x server reads its sky light level and whether undead burn from timelines too. The data pack adds a world clock, `ucucraft_weather:events`, and a third timeline, `fx_server`, on that clock. The plugin pauses the clock at the running eclipse's level. At totality the server's sky light falls to its night value, so natural spawning works and the undead stop burning from level 6 of 10. The clock returns to 0 when the eclipse ends, and on every plugin start in case the server stopped during one.
 - **Blood moon.** The red sky, fog and moonlight come from timeline slots after `day`. With the pack, a square red moon is drawn over the vanilla full moon. Its item tint deepens from pale to blood red as the event strengthens.
 - **Aurora.** Each world rolls once per night (85% by default) unless a blood moon is already up. The lights cover the polar, subarctic and boreal belts and end by dawn. Snow and rain pause across these belts while the lights are visible. Look north for a continuous arc of green rays, a faint pink fringe and a higher violet veil. The 48 panels form two arcs around fixed anchors, with a nominal distance of 160 blocks. Short client render distances scale the arcs down. On long trips each arc fades out and reappears at a fresh anchor in turn. Without the pack, players see tapered translucent ribbons. Restart after changing `curtains.count` so the generated pack matches the number of panels.
-- **Eruption.** Run `/uw volcano add` at the volcano, then `/uw volcano bottom` in or directly above lava. Check the count of connected lava blocks at that Y. Run `/uw volcano top` at the desired final height. Each eruption rescans the connected lake, raises it one level, and spreads into the four side neighbours of each rising block. Each new edge can spread again on the next level. Walls block growth. The lake drains from the top down when the event ends or is stopped. Old radius values are ignored. Without explicit bounds, the plugin looks for surface lava at the registered point and a spillway in loaded terrain.
+- **Eruption.** Run `/climate volcano add` at the volcano, then `/climate volcano bottom` in or directly above lava. Check the count of connected lava blocks at that Y. Run `/climate volcano top` at the desired final height. Each eruption rescans the connected lake, raises it one level, and spreads into the four side neighbours of each rising block. Each new edge can spread again on the next level. Walls block growth. The lake drains from the top down when the event ends or is stopped. Old radius values are ignored. Without explicit bounds, the plugin looks for surface lava at the registered point and a spillway in loaded terrain.
 - **Tsunami.** A wave rises offshore and carries players, mobs, items and boats inland. A shallow surge with taller channels puts real water on low ground as the crest passes. Water recedes behind it, including after an interrupted event.
 
 - **Resource pack:** built at startup, served on port 8102 next to the items pack (`resource-pack` in config.yml), copied to `UcucraftWeather-Pack.zip`. Players without it get real fog and skies, particles instead of models, and the vanilla `fallback` sounds.
@@ -147,24 +147,52 @@ The 26.x client takes fog colour and distance, sky colour, sky light and the sun
 
 ## Commands
 
-`/uweather`, alias `/uw`. `/uw`, `/uw guide` and `/uw info` are for everyone (`ucucraftweather.info`). The rest need `ucucraftweather.admin` (op).
+`/climate` (no alias). `/climate help` lists the commands you may use.
 
 | Command | Purpose |
 |---|---|
-| `/uw` · `/uw guide` | Local weather panel and a field guide to the enabled weather systems, events and climate effects |
-| `/uw info` | Season, region, belt, temperature, conditions, precipitation, wind, fog, events here |
-| `/uw temp` | Temperature broken into its terms, plus growth percentages here |
-| `/uw debug [on\|off]` | Live HUD in the action bar |
-| `/uw season [set <season> [day] \| skip [days]]` | Show or move the calendar (saved) |
-| `/uw system [here\|list\|spawn <type> [radius] [intensity] [minutes]\|clear]` | Inspect or place weather systems |
-| `/uw wind [set <from°> <strength>\|reset]` | Hold the prevailing wind |
-| `/uw fog <profile\|eclipse\|aurora\|blood> [density] \| off \| auto` | Preview a fog profile or event sky for yourself |
-| `/uw pack` | Your pack status and sky look; resends the pack |
-| `/uw event [list\|start <key> [natural]\|stop [key\|all]]` | Run events. A forced start uses your position; `natural` uses the scheduler's own target rules |
-| `/uw volcano [add\|bottom\|top\|remove\|list]` | Register a volcano and mark its lava lake and top height |
-| `/uw timescale <x>` | Speed up system motion and lifetime for testing (0 freezes) |
-| `/uw selftest` | In-game consistency checks |
-| `/uw reload` | Reload all three files; running events end cleanly |
+| `/climate` · `/climate guide` | Local weather panel and a field guide to the enabled weather systems, events and climate effects |
+| `/climate info` | Season, region, belt, temperature, conditions, precipitation, wind, fog, events here |
+| `/climate hud [on\|off]` | Turn your season line above the hotbar off or on (kept across restarts) |
+| `/climate temp` | Temperature broken into its terms, plus growth percentages here |
+| `/climate debug [on\|off]` | Live HUD in the action bar |
+| `/climate season [set <season> [day] \| skip [days]]` | Show or move the calendar (saved) |
+| `/climate system [here\|list\|spawn <type> [radius] [intensity] [minutes]\|clear]` | Inspect or place weather systems |
+| `/climate wind [set <from°> <strength>\|reset]` | Hold the prevailing wind |
+| `/climate fog <profile\|eclipse\|aurora\|blood> [density] \| off \| auto` | Preview a fog profile or event sky for yourself |
+| `/climate pack` | Your pack status and sky look; resends the pack |
+| `/climate event [list\|start <key> [natural]\|stop [key\|all]]` | Run events. A forced start uses your position; `natural` uses the scheduler's own target rules |
+| `/climate volcano [add\|bottom\|top\|remove\|list]` | Register a volcano and mark its lava lake and top height |
+| `/climate timescale <x>` | Speed up system motion and lifetime for testing (0 freezes) |
+| `/climate selftest` | In-game consistency checks |
+| `/climate reload` | Reload all three files and the language file; running events end cleanly |
+
+## Permissions
+
+| Permission | Default | Grants |
+|---|---|---|
+| `ucucraft.weather.use` | everyone | `/climate`, `guide`, `info`, `hud`, `help` |
+| `ucucraft.weather.admin` | op | Every other `/climate` command |
+
+## Messages
+
+Player text is in `lang/en.yml` and `lang/uk.yml` (`language:` in config.yml): chat lines under the `[Weather]` prefix (`[Погода]`), the menu, event lines, and the names of seasons, belts, conditions, outlooks, events, weather systems, fog profiles, effects and compass points (`names.*`; a missing name shows its config key). Admin test output stays English. New keys are added to the server's file on start.
+
+| Where | What |
+|---|---|
+| Action bar | The season line: `Season — weather`, then any event where you stand with its time left (weather events, and UcucraftWorldEvents events such as the Blight). Set the text with `hud.line`, `hud.event` and `hud.separator`; `<day>`, `<days>` and `<temperature>` are also available. It waits while another UCUCraft plugin's action bar message shows (`ucucraft-actionbar` player metadata) and while the debug HUD is on. `hud:` in config.yml turns it off server-wide, sets the default for new players, the refresh interval and the season colours. Event lines (entering, leaving a heat wave or cold snap, being kept awake) also use the action bar and hold it for 3 seconds. |
+| Title | A new season: `season.title.*` and `season.subtitle.*` (one subtitle per season), with a chat line (`season.chat`). `announce-seasons: false` turns both off. |
+| Menu | `/climate` opens the Countries overlay when Countries and its pack are present, else a Paper dialog. |
+| Chat | Command replies and `/climate info`. |
+
+## Placeholders
+
+PlaceholderAPI id `climate` (the command's name), for the player's own location:
+
+- `%climate_season%` (key), `_season_name` (translated), `_season_day`, `_day`;
+- `_temperature`, `_temperature_int`;
+- `_weather`, `_conditions`, `_wind`, `_wind_from`;
+- `_region`, `_belt`, `_events`.
 
 ## Configuration
 
@@ -172,7 +200,8 @@ The 26.x client takes fog colour and distance, sky colour, sky light and the sun
 |---|---|
 | `config.yml` | Worlds and map bounds, performance intervals, temperature model, condition thresholds, lightning, wind visuals, fog profiles and biome fog, effect rules, growth curves |
 | `climate.yml` | Seasons (length, fog, system and event multipliers), belt and region climate, prevailing wind, weather system types |
-| `events.yml` | Scheduler and every event's settings, messages and sounds |
+| `events.yml` | Scheduler and every event's settings and sounds (event text is in `lang/`) |
+| `lang/en.yml`, `lang/uk.yml` | Every player-facing line and name |
 | `data.yml` | Written by the plugin: calendar offset, volcanoes, event cooldowns |
 
 Durations are written like `90s`, `30m` or `1h30m`. Particles, sounds and effects use their Minecraft names.
@@ -180,11 +209,7 @@ Durations are written like `90s`, `30m` or `1h30m`. Particles, sounds and effect
 ## Integrations
 
 - **UCUCraft Natural Resources** (soft dependency): regions, belts, surface height and coastline. It also keeps growth rules: both plugins' factors multiply.
-- **PlaceholderAPI** (soft dependency) placeholders:
-  - `%ucweather_season%`, `_season_name`, `_season_day`, `_day`;
-  - `_temperature`, `_temperature_int`;
-  - `_weather`, `_conditions`, `_wind`, `_wind_from`;
-  - `_region`, `_belt`, `_events`.
+- **PlaceholderAPI** (soft dependency): see [Placeholders](#placeholders).
 - **API**: `Bukkit.getServicesManager().load(net.ucucraft.weather.api.WeatherApi.class)` gives the season, day, temperature, local weather and active events. Mobs or WorldEvents could scale difficulty during an eclipse with it, or by temperature.
 
 ## Limits and choices

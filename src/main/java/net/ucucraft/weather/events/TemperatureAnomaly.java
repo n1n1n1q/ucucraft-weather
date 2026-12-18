@@ -103,8 +103,10 @@ public final class TemperatureAnomaly extends ActiveEvent {
         for (UUID id : inside) {
             if (now.contains(id)) continue;
             Player p = org.bukkit.Bukkit.getPlayer(id);
-            if (p != null && p.getWorld() == world && !type.leave.isBlank())
-                p.sendActionBar(MiniMessage.miniMessage().deserialize(type.leave));
+            String leave = type.text("leave");
+            if (leave == null) leave = type.leave;
+            if (p != null && p.getWorld() == world && !leave.isBlank())
+                net.ucucraft.weather.util.ActionBars.send(p, MiniMessage.miniMessage().deserialize(leave));
         }
         inside.clear();
         inside.addAll(now);

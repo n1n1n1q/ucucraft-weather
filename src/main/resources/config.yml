@@ -19,8 +19,21 @@ fallback-belt: temperate
 # follow local weather.
 control-world-weather: true
 
-# Tell players in the world when a new season begins.
+# Language of player-facing text: lang/en.yml or lang/uk.yml.
+language: en
+
+# Tell players in the world when a new season begins: a title across the screen and a chat line.
 announce-seasons: true
+
+# The line above the hotbar: "Season — weather", plus events running where the player stands
+# with their time left. It waits while another plugin's action bar message shows. Players turn
+# it off and on with /climate hud; default-on is the choice for players who never did.
+hud:
+  enabled: true
+  default-on: true
+  # Ticks between refreshes (5-40). The client fades the line out about 3 seconds after the last one.
+  interval: 20
+  season-colors: {spring: green, summer: yellow, autumn: gold, winter: aqua}
 
 performance:
   # Ticks between per-player updates (weather, temperature, rain, effects, HUD).
@@ -36,7 +49,7 @@ performance:
   # Range in blocks for shared wind, snow and fog accent particles (16..512).
   view-distance: 160
 
-# Multiplies how fast systems move and age. Test aid; keep 1 in play (/uw timescale).
+# Multiplies how fast systems move and age. Test aid; keep 1 in play (/climate timescale).
 timescale: 1.0
 
 temperature:
@@ -230,7 +243,7 @@ growth:
       curve: none
       blocks: [NETHER_WART, CHORUS_FLOWER, CHORUS_PLANT, RED_MUSHROOM, BROWN_MUSHROOM, CAVE_VINES, CAVE_VINES_PLANT]
 
-# Debug HUD (/uw debug): action bar refresh in ticks.
+# Debug HUD (/climate debug): action bar refresh in ticks.
 debug:
   hud-interval: 10
 
