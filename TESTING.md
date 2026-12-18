@@ -79,7 +79,7 @@ The season shaders were checked on one Mac (Metal through Vulkan) on a flat test
 - [ ] Several players in different regions see their own weather; damage balance from cold and heat feels fair
 - [ ] Particles look right on low and high graphics settings
 
-### World events after the move from UcucraftWorldEvents
+### World events after the move from UcucraftWorldEvents · #11
 
 **Kind:** Needs testing · **Environment:** scratch Paper 26.4 server with a copy of the live `plugins/UcucraftWorldEvents/` folder, then the live server
 
@@ -90,7 +90,7 @@ The season shaders were checked on one Mac (Metal through Vulkan) on a flat test
 - [ ] `time` with manual, periodic, fixed and random, with and without jitter
 - [ ] Schedules survive a restart and `/worldevent reload`; `/climate reload` leaves running world events alone
 
-### Enderstone Blight on a real world
+### Enderstone Blight on a real world · #12
 
 **Kind:** Needs testing · **Environment:** scratch server on the Sundered Sea world with Countries, Items, Weather and Dynmap
 
