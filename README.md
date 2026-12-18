@@ -141,6 +141,7 @@ With UCUCraft Items installed, its season and weather items work here by id (`ge
 - **Footing.** Snowshoes walk on powder snow and give hidden Speed I on snow; Ice Skates Speed II on ice; Hobnail Boots ignore slippery ground (no slippery effects and no sprint slide).
 - **Umbrella** in either hand counts as a roof for the outdoor effect rules (rain, snow, sun) and slows a fall.
 - **Waterskin.** Right-click to drink: 6 °C cooler for 4 minutes and no hunger exhaustion, 4 sips; right-click water to refill.
+- **Food.** Dishes from UCUCraft Farming (`gear.food`): Hot Tea +5 °C for 5 minutes, Coffee +3 for 4, Chili +4 for 2 and Chili Stew +8 for 6 in the cold; Iced Tea −5 and Garden Salad −4 for 5 minutes in the heat. Like clothing, they act only outside the comfort range, and several add up.
 - **Farmer's Almanac.** Right-click opens the weather screen: season, days left, outlook and events.
 - **Finds.** Meteors that land leave Meteoric Iron (35%), lava bombs throw Pumice (25%) and Obsidian Glass (8%) clear of their lava, lightning on sand or gravel leaves Fulgurite (60%), and under an aurora at night a shard may drift down to each player outdoors once a minute (4%). Chances are under `gear.drops`.
 

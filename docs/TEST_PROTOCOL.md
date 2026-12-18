@@ -201,6 +201,7 @@ For each event: start with `/climate event start <key>` (forced, at your positio
 | 10b.6 | waterskin | Drink 5 times in the heat, then right-click a water source. | Four sips cool you by 6 °C for 4 minutes, the fifth says it is empty; refilling gives 4 sips. | |
 | 10b.7 | almanac | Right-click the Farmer's Almanac. | The weather screen opens, as with `/climate`. | |
 | 10b.8 | finds | `/climate event start meteor_shower`, `volcanic_eruption`, a thunderstorm over a beach, an aurora at night. | Meteoric Iron in some craters, Pumice and Obsidian Glass beside bomb craters (never in the lava), Fulgurite where lightning hits sand, now and then an Aurora Shard drifting down with a chime. | |
+| 10b.9 | food | With UCUCraft Farming dishes: eat Hot Tea and Chili Stew in snow, Iced Tea and Garden Salad in a desert at noon; watch `/climate temp` or a Thermometer. | Warming foods raise the felt temperature only while you are cold, cooling foods lower it only while you are hot, for the minutes under `gear.food`; buffs from several foods add up and expire on their own. | |
 
 ## 11. Integrations
 

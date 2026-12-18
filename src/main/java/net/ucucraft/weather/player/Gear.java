@@ -44,7 +44,10 @@ public final class Gear implements Listener {
 
     private final WeatherPlugin plugin;
     private final NamespacedKey sips;
-    private final Map<UUID, Long> cooled = new HashMap<>();
+    /** Timed warmth or cooling from a drink or a meal. */
+    private record Buff(double cold, double heat, long until) {}
+
+    private final Map<UUID, List<Buff>> buffs = new HashMap<>();
     private Object api;
 
     public Gear(WeatherPlugin plugin) {
@@ -124,8 +127,15 @@ public final class Gear implements Listener {
             cold += item.getDouble("cold");
             heat += item.getDouble("heat");
         }
-        Long until = cooled.get(p.getUniqueId());
-        if (until != null && until > System.currentTimeMillis()) heat += c.getDouble("waterskin.cooling", -6);
+        var active = buffs.get(p.getUniqueId());
+        if (active != null) {
+            long now = System.currentTimeMillis();
+            active.removeIf(b -> b.until() <= now);
+            for (Buff b : active) {
+                cold += b.cold();
+                heat += b.heat();
+            }
+        }
         return shift(snap.felt(), low, high, cold, heat);
     }
 
@@ -248,15 +258,31 @@ public final class Gear implements Listener {
         }
         stack.editPersistentDataContainer(pdc -> pdc.set(sips, PersistentDataType.INTEGER, now - 1));
         long minutes = Math.max(1, c.getLong("waterskin.minutes", 4));
-        cooled.put(p.getUniqueId(), System.currentTimeMillis() + minutes * 60_000);
+        buff(p, 0, c.getDouble("waterskin.cooling", -6), minutes);
         p.setExhaustion(0);
         p.playSound(p.getLocation(), Sound.ENTITY_GENERIC_DRINK, 1f, 1f);
         net.ucucraft.weather.util.ActionBars.send(plugin, p, lang.plain("gear.drank", "sips", String.valueOf(now - 1), "max", String.valueOf(max)));
     }
 
+    private void buff(Player p, double cold, double heat, double minutes) {
+        var list = buffs.computeIfAbsent(p.getUniqueId(), k -> new ArrayList<>());
+        list.add(new Buff(cold, heat, System.currentTimeMillis() + (long) (minutes * 60_000)));
+        if (list.size() > 8) list.removeFirst();
+    }
+
+    /** Warming and cooling food and drink from gear.food: hot tea, chili stew, iced tea, salad. */
+    @EventHandler(ignoreCancelled = true)
+    public void eat(org.bukkit.event.player.PlayerItemConsumeEvent event) {
+        if (!enabled()) return;
+        String id = id(event.getItem());
+        var food = id == null ? null : config().getConfigurationSection("food." + id);
+        if (food == null) return;
+        buff(event.getPlayer(), food.getDouble("cold"), food.getDouble("heat"), food.getDouble("minutes", 4));
+    }
+
     @EventHandler
     public void quit(PlayerQuitEvent event) {
-        cooled.remove(event.getPlayer().getUniqueId());
+        buffs.remove(event.getPlayer().getUniqueId());
         auroraRolls.remove(event.getPlayer().getUniqueId());
     }
 

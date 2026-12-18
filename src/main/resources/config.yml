@@ -211,6 +211,15 @@ gear:
     hand_warmer: {cold: 6}
   # Right-click to drink: cooler for a few minutes and no hunger exhaustion. Right-click water to refill.
   waterskin: {sips: 4, cooling: -6, minutes: 4}
+  # Food and drink from UcucraftFarming's kitchen: warmth ("cold") or cooling ("heat") for some minutes,
+  # with the same comfort rule as clothing.
+  food:
+    hot_tea: {cold: 5, minutes: 5}
+    coffee: {cold: 3, minutes: 4}
+    chili: {cold: 4, minutes: 2}
+    chili_stew: {cold: 8, minutes: 6}
+    iced_tea: {heat: -5, minutes: 5}
+    garden_salad: {heat: -4, minutes: 5}
   # Hidden Speed level on snow (snowshoes, which also walk on powder snow) and on ice (skates).
   snowshoes: {speed: 1}
   ice-skates: {speed: 2}
