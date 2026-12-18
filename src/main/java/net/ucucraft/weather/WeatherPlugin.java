@@ -37,6 +37,12 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
     private Runnable clearMap;
     private WeatherCommand command;
     private net.ucucraft.weather.player.Gear gear;
+    private net.ucucraft.weather.worldevents.WorldEvents worldEvents;
+
+    /** Scheduled world events (the Blight), or null while the old UcucraftWorldEvents plugin runs them. */
+    public net.ucucraft.weather.worldevents.WorldEvents worldEvents() {
+        return worldEvents;
+    }
 
     /** Season and weather items, or null without UcucraftItems. */
     public net.ucucraft.weather.player.Gear gear() {
@@ -90,6 +96,8 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         pm.registerEvents(this, this);
         pm.registerEvents(fx.pack(), this);
         pm.registerEvents(fx.displays(), this);
+        var events = new net.ucucraft.weather.worldevents.WorldEvents(this);
+        if (events.enable()) worldEvents = events;
         seasonLine = new net.ucucraft.weather.player.SeasonLine(this);
         command = new WeatherCommand(this);
         registerCommand("climate", "Local weather, the season line and admin test commands.", List.of(), command);
@@ -180,6 +188,7 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         if (command != null) command.closeMenus();
+        if (worldEvents != null) worldEvents.disable();
         tasks.forEach(BukkitTask::cancel);
         if (clearMap != null) clearMap.run();
         if (service != null) {

@@ -69,7 +69,8 @@ class LangFilesTest {
         var english = load("en");
         var missing = new TreeSet<String>();
         try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
-            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+            // World events keep their own language files (WorldEventsLangFilesTest).
+            for (Path file : files.filter(f -> f.toString().endsWith(".java") && !f.toString().contains("/worldevents/")).toList()) {
                 Matcher m = CODE_KEY.matcher(Files.readString(file));
                 while (m.find()) if (!m.group(1).endsWith("-") && !m.group(1).endsWith(".") && !english.contains(m.group(1))) missing.add(m.group(1) + " (" + file.getFileName() + ")");
             }

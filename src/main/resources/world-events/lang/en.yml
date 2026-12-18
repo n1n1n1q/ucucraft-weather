@@ -1,0 +1,81 @@
+prefix: '<dark_gray>[</dark_gray><dark_purple>Events</dark_purple><dark_gray>]</dark_gray> '
+
+help:
+  header: '<dark_purple>World event commands'
+  list: '<white>/worldevent list</white> <gray>· every event and whether it is running'
+  info: '<white>/worldevent info <event></white> <gray>· schedule and state of one event'
+  start: '<white>/worldevent start <event> [duration]</white> <gray>· start an event now'
+  stop: '<white>/worldevent stop <event></white> <gray>· stop a running event'
+  schedule: '<white>/worldevent schedule <event> in <delay> | at <time></white> <gray>· plan the next run'
+  cancel: '<white>/worldevent cancel <event></white> <gray>· cancel the planned run'
+  time: '<white>/worldevent time <event> manual | periodic <interval> | fixed <times> | random <min> <max></white> <gray>· change how often it runs; add jitter with <white>… jitter</white>'
+  reload: '<white>/worldevent reload</white> <gray>· reload the configuration and language'
+
+never: 'never'
+
+state:
+  running: '<green>running</green>'
+  idle: '<gray>idle</gray>'
+
+event:
+  join-active: '<gold>Active now · <event></gold>'
+  join-timed: '<gold>Active now · <event></gold> <gray>(<remaining> remaining)</gray>'
+  started: '<gold><event></gold> <yellow>has begun!</yellow>'
+  stopped: '<gold><event></gold> <yellow>has ended.</yellow>'
+
+  blight:
+    unavailable: '<red><event> is unavailable right now (Countries is not loaded).</red>'
+    busy: '<red><event> is still cleaning up from its last run.</red>'
+    no-region: '<red>Could not find a suitable spot for <white><event></white>.</red>'
+    spreading: '<gold>The <event></gold> <yellow>is spreading near <white><location></white>...</yellow>'
+    active: '<gold>The <event></gold> <yellow>has consumed the land! Mine the endstone while it lasts.</yellow>'
+    location: '<gray>Corruption detected near</gray> <white><location></white>'
+    restoring: '<yellow>The corrupted land is being restored...</yellow>'
+    restored: '<green>The land has been fully restored.</green>'
+    recovered: '<yellow>Recovered an unfinished <white><event></white> restore from before the last shutdown.</yellow>'
+    blocks-lost-warning: '<red>Some blocks from <white><event></white> could not be restored automatically; check the console.</red>'
+
+    outro:
+      darkness: '<dark_purple>Darkness creeps in as the corruption withdraws...</dark_purple>'
+      teleport: '<light_purple>You are pulled through the rift!</light_purple>'
+
+command:
+  unknown-event: '<red>Unknown event: <white><id></white></red>'
+  invalid-duration: '<red>Invalid duration: <white><input></white></red> <gray>(try 30s, 20m, 6h, 1h30m)</gray>'
+  invalid-time: '<red>Invalid time: <white><input></white></red> <gray>(try 12:00)</gray>'
+
+  list:
+    header: '<aqua>World events</aqua> <gray>(<count>)</gray>'
+    entry: '<gray>-</gray> <white><id></white> <gray>|</gray> <state> <gray>|</gray> <gray>next:</gray> <white><next></white>'
+    empty: '<gray>No events are configured.</gray>'
+
+  info:
+    header: '<aqua><event></aqua> <gray>(<id>)</gray>'
+    state: '<gray>State:</gray> <state>'
+    duration: '<gray>Duration:</gray> <white><duration></white>'
+    schedule: '<gray>Schedule:</gray> <white><schedule></white>'
+    next-run: '<gray>Next run:</gray> <white><time></white> <gray>(in <in>)</gray>'
+    no-next-run: '<gray>Next run:</gray> <white>not scheduled</white>'
+    ends-in: '<gray>Ends in:</gray> <white><in></white>'
+
+  start:
+    success: '<green>Started <white><event></white>.</green>'
+    already-running: '<yellow><event> is already running.</yellow>'
+
+  stop:
+    success: '<green>Stopped <white><event></white>.</green>'
+    not-running: '<yellow><event> is not running.</yellow>'
+
+  schedule:
+    set: '<green><event> will run at <white><time></white> (in <in>).</green>'
+
+  cancel:
+    success: '<green>Cancelled the pending run of <white><event></white>. Next run: <white><next></white>.</green>'
+    nothing: '<yellow><event> has no pending run to cancel.</yellow>'
+
+  time:
+    updated: '<green>Schedule for <white><event></white> is now <white><schedule></white>.</green>'
+
+  reload:
+    success: '<green>Configuration reloaded.</green>'
+    failed: '<red>Reload failed, see console for details.</red>'

@@ -22,7 +22,7 @@ In cold belts, exposed coastal source water near players freezes at −3 °C and
 
 **Greenhouses** work with a flat glass or stained glass ceiling 2–6 blocks above the crop. Enclose a rectangular interior up to 11 × 11 with solid opaque blocks, glass, panes or closed doors from crop height to the roof. Run `/climate temp` inside at crop height to check the enclosure. Weather pulls the growth temperature 80% toward 22 °C. The separate Natural Resources plant rules still apply.
 
-**Dynmap** is optional. Events, cyclones and Blight appear as animations without outlines (below), and the hover readout names them with the time left. With the updated UcucraftWorldEvents plugin, Blight uses its affected chunk bounds; older versions supply a server-wide status that shows in the readout. Regional weather (hidden by default) shades each cell with an outdoor sample and its wind. The grid is capped at 20 × 20 cells per world. Change `dynmap.grid-spacing` (896 blocks), `dynmap.refresh-seconds` (10) or `dynmap.enabled` in config.yml and run `/climate reload`.
+**Dynmap** is optional. Events, cyclones and Blight appear as animations without outlines (below), and the hover readout names them with the time left. Blight uses its affected chunk bounds. Regional weather (hidden by default) shades each cell with an outdoor sample and its wind. The grid is capped at 20 × 20 cells per world. Change `dynmap.grid-spacing` (896 blocks), `dynmap.refresh-seconds` (10) or `dynmap.enabled` in config.yml and run `/climate reload`.
 
 **Animated layers.** A map script adds four layers. Hover over any of them for the wind, fog, cyclone and events under the pointer.
 
@@ -160,6 +160,30 @@ The 26.x client takes fog colour and distance, sky colour, sky light and the sun
 - **Resource pack:** built at startup, served on port 8102 next to the items pack (`resource-pack` in config.yml), copied to `UcucraftWeather-Pack.zip`. Players without it get real fog and skies, particles instead of models, and the vanilla `fallback` sounds.
 - **Sounds:** pack sound events (`ucucraft_weather:*`) built from vanilla files. Event sounds come from the event's direction and fade over `range` blocks, so they carry past vanilla's 16 blocks.
 
+## World events and the Enderstone Blight
+
+Weather also runs scheduled world events, which used to be the separate UcucraftWorldEvents plugin. The only one so far is the **Enderstone Blight**. It turns a patch of wilderness far from claims into Enderstone with the five Enderstone ores from UcucraftItems, then restores the chunks from a backup when it ends. It needs Countries, for the claims, and is off by default. Its files live in `plugins/UcucraftWeather/world-events/`: `config.yml` holds the events, their schedules and the Blight settings, `lang/en.yml` and `lang/uk.yml` the text, and `blight/` the chunk backups.
+
+**Moving from the old plugin:** remove `UcucraftWorldEvents.jar` from `plugins/`. On the next start Weather copies the old `plugins/UcucraftWorldEvents/` folder, Blight backups included, to `world-events/`; the old folder can then be deleted. While the old jar is still installed, Weather leaves world events to it and logs a warning.
+
+`/worldevent` (alias `/wevent`) is admin only. With no arguments it shows the help.
+
+| Command | Effect |
+|---|---|
+| `/worldevent list` | Every event and whether it is running |
+| `/worldevent info <event>` | Schedule and state of one event |
+| `/worldevent start <event> [duration]` | Start an event now |
+| `/worldevent stop <event>` | Stop a running event |
+| `/worldevent schedule <event> in <delay>` or `… at <time>` | Plan the next run |
+| `/worldevent cancel <event>` | Cancel the planned run |
+| `/worldevent time <event> manual\|periodic <interval>\|fixed <times>\|random <min> <max>` | Change how often it runs |
+| `/worldevent time <event> jitter none\|uniform\|normal <before> <after>` | Move each run by a random amount, up to `before` earlier and `after` later |
+| `/worldevent reload` | Reload `world-events/config.yml` and its language file |
+
+Starts, ends and Blight progress are broadcast in chat under the `[Events]` prefix in dark purple (`[Події]`), and players who join during an event get a notice. A running Blight near a player also shows in the season line, and on Dynmap as a pulsing rectangle. `messages.language` in `world-events/config.yml` picks the language. Schedules use real-world time in `core.timezone`.
+
+[Event implementations](src/main/java/net/ucucraft/weather/worldevents/events)
+
 ## Commands
 
 `/climate` (no alias). `/climate help` lists the commands you may use.
@@ -188,6 +212,8 @@ The 26.x client takes fog colour and distance, sky colour, sky light and the sun
 |---|---|---|
 | `ucucraft.weather.use` | everyone | `/climate`, `guide`, `info`, `hud`, `help` |
 | `ucucraft.weather.admin` | op | Every other `/climate` command |
+| `ucucraft.worldevents.admin` | op | Every `/worldevent` command (parent of the nodes below) |
+| `ucucraft.worldevents.admin.<subcommand>` | op | One subcommand: `list`, `info`, `start`, `stop`, `schedule`, `cancel`, `time`, `reload` |
 
 ## Messages
 
@@ -195,7 +221,7 @@ Player text is in `lang/en.yml` and `lang/uk.yml` (`language:` in config.yml): c
 
 | Where | What |
 |---|---|
-| Action bar | The season line: `Season — weather`, then any event where you stand with its time left (weather events, and UcucraftWorldEvents events such as the Blight). Set the text with `hud.line`, `hud.event` and `hud.separator`; `<day>`, `<days>` and `<temperature>` are also available. It waits while another UCUCraft plugin's action bar message shows (`ucucraft-actionbar` player metadata) and while the debug HUD is on. `hud:` in config.yml turns it off server-wide, sets the default for new players, the refresh interval and the season colours. Event lines (entering, leaving a heat wave or cold snap, being kept awake) also use the action bar and hold it for 3 seconds. |
+| Action bar | The season line: `Season — weather`, then any event where you stand with its time left (weather events and [world events](#world-events-and-the-enderstone-blight) such as the Blight). Set the text with `hud.line`, `hud.event` and `hud.separator`; `<day>`, `<days>` and `<temperature>` are also available. It waits while another UCUCraft plugin's action bar message shows (`ucucraft-actionbar` player metadata) and while the debug HUD is on. `hud:` in config.yml turns it off server-wide, sets the default for new players, the refresh interval and the season colours. Event lines (entering, leaving a heat wave or cold snap, being kept awake) also use the action bar and hold it for 3 seconds. |
 | Title | A new season: `season.title.*` and `season.subtitle.*` (one subtitle per season), with a chat line (`season.chat`). `announce-seasons: false` turns both off. |
 | Menu | `/climate` opens the Countries overlay when Countries and its pack are present, else a Paper dialog. |
 | Chat | Command replies and `/climate info`. |
@@ -218,6 +244,7 @@ PlaceholderAPI id `climate` (the command's name), for the player's own location:
 | `events.yml` | Scheduler and every event's settings and sounds (event text is in `lang/`) |
 | `lang/en.yml`, `lang/uk.yml` | Every player-facing line and name |
 | `data.yml` | Written by the plugin: calendar offset, volcanoes, event cooldowns |
+| `world-events/` | World events: `config.yml`, `lang/`, Blight backups in `blight/` |
 
 Durations are written like `90s`, `30m` or `1h30m`. Particles, sounds and effects use their Minecraft names.
 
@@ -225,7 +252,7 @@ Durations are written like `90s`, `30m` or `1h30m`. Particles, sounds and effect
 
 - **UCUCraft Natural Resources** (soft dependency): regions, belts, surface height and coastline. It also keeps growth rules: both plugins' factors multiply.
 - **PlaceholderAPI** (soft dependency): see [Placeholders](#placeholders).
-- **API**: `Bukkit.getServicesManager().load(net.ucucraft.weather.api.WeatherApi.class)` gives the season, day, temperature, local weather and active events. Mobs or WorldEvents could scale difficulty during an eclipse with it, or by temperature.
+- **API**: `Bukkit.getServicesManager().load(net.ucucraft.weather.api.WeatherApi.class)` gives the season, day, temperature, local weather and active events. Mobs could scale difficulty during an eclipse with it, or by temperature.
 
 ## Limits and choices
 

@@ -5,7 +5,7 @@ bootstrapper: net.ucucraft.weather.WeatherBootstrap
 version: '${version}'
 api-version: '26.4'
 author: Ucucraft
-description: Regional seasons, moving weather systems, temperature, real fog and sky, wind and world events.
+description: Regional seasons, moving weather systems, temperature, real fog and sky, wind, world events and the Enderstone Blight.
 
 dependencies:
   server:
@@ -25,10 +25,6 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
-    UcucraftWorldEvents:
-      load: BEFORE
-      required: false
-      join-classpath: false
     PlaceholderAPI:
       load: BEFORE
       required: false
@@ -40,4 +36,40 @@ permissions:
     default: true
   ucucraft.weather.admin:
     description: Every /climate admin and test command.
+    default: op
+  ucucraft.worldevents.admin:
+    description: Every /worldevent command.
+    default: op
+    children:
+      ucucraft.worldevents.admin.list: true
+      ucucraft.worldevents.admin.info: true
+      ucucraft.worldevents.admin.start: true
+      ucucraft.worldevents.admin.stop: true
+      ucucraft.worldevents.admin.schedule: true
+      ucucraft.worldevents.admin.cancel: true
+      ucucraft.worldevents.admin.time: true
+      ucucraft.worldevents.admin.reload: true
+  ucucraft.worldevents.admin.list:
+    description: /worldevent list.
+    default: op
+  ucucraft.worldevents.admin.info:
+    description: /worldevent info.
+    default: op
+  ucucraft.worldevents.admin.start:
+    description: /worldevent start.
+    default: op
+  ucucraft.worldevents.admin.stop:
+    description: /worldevent stop.
+    default: op
+  ucucraft.worldevents.admin.schedule:
+    description: /worldevent schedule.
+    default: op
+  ucucraft.worldevents.admin.cancel:
+    description: /worldevent cancel.
+    default: op
+  ucucraft.worldevents.admin.time:
+    description: /worldevent time.
+    default: op
+  ucucraft.worldevents.admin.reload:
+    description: /worldevent reload.
     default: op

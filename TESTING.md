@@ -51,12 +51,12 @@ Validated on 2026-12-14 only in a flat test area.
 
 ### Dynmap layers in the browser · #8
 
-**Kind:** Needs testing · **Environment:** scratch server with real Dynmap and WorldEvents
+**Kind:** Needs testing · **Environment:** scratch server with real Dynmap and Countries
 
 Only a stand-in for the Dynmap API was used.
 
 - [ ] Section 14: the three layers show in the web map, move with weather systems and disappear when stale
-- [ ] A running Blight shows as a rectangle from WorldEvents
+- [ ] A running Blight shows as a rectangle
 
 ### Season shader on other machines · #10
 
@@ -78,3 +78,24 @@ The season shaders were checked on one Mac (Metal through Vulkan) on a flat test
 - [ ] Sections 11 to 13: integrations, performance, persistence and reload
 - [ ] Several players in different regions see their own weather; damage balance from cold and heat feels fair
 - [ ] Particles look right on low and high graphics settings
+
+### World events after the move from UcucraftWorldEvents
+
+**Kind:** Needs testing · **Environment:** scratch Paper 26.4 server with a copy of the live `plugins/UcucraftWorldEvents/` folder, then the live server
+
+- [ ] With the old jar still installed, Weather logs the warning and the old plugin keeps running events
+- [ ] After removing it, the folder is copied to `plugins/UcucraftWeather/world-events/` once and edited config and language values are kept
+- [ ] `list`, `info`, `start` with and without a duration, `stop`
+- [ ] `schedule … in <delay>` and `… at <time>`, `cancel`
+- [ ] `time` with manual, periodic, fixed and random, with and without jitter
+- [ ] Schedules survive a restart and `/worldevent reload`; `/climate reload` leaves running world events alone
+
+### Enderstone Blight on a real world
+
+**Kind:** Needs testing · **Environment:** scratch server on the Sundered Sea world with Countries, Items, Weather and Dynmap
+
+- [ ] A Blight places the five Enderstone ores and skips claimed land
+- [ ] Progress is broadcast; a player who joins during it gets the notice; the season line shows it nearby
+- [ ] The Dynmap rectangle matches the affected area
+- [ ] After the event, chunks are restored from backup, including chunks that were unloaded; a broken backup is quarantined
+- [ ] Stopping the server mid-Blight and starting again resumes or restores cleanly
