@@ -43,13 +43,17 @@ public final class Temperature {
     }
 
     public Breakdown compute(Input in) {
+        return compute(in, 0);
+    }
+
+    public Breakdown compute(Input in, double outlookDegrees) {
         Climate.BeltClimate b = climate.belt(in.belt());
         Climate.RegionClimate r = climate.region(in.region());
         double mean = b.baseTemperature() + r.temperatureOffset();
         double season = b.seasonalSwing() * in.swing();
         double daily = b.dailySwing() * r.dailySwing() * Math.cos(2 * Math.PI * (in.timeOfDay() - 1 / 3.0));
         double altitude = -settings.lapsePer100() * Math.max(0, in.y() - settings.seaLevel()) / 100.0;
-        double weather = -settings.rainCooling() * in.weather().precipitation() - settings.stormCooling() * in.weather().storm();
+        double weather = outlookDegrees - settings.rainCooling() * in.weather().precipitation() - settings.stormCooling() * in.weather().storm();
         boolean day = in.timeOfDay() >= 0 && in.timeOfDay() < 0.5;
         if (day && in.exposed())
             weather += settings.sunWarming() * (1 - in.weather().cloud()) * Math.sin(Math.PI * in.timeOfDay() / 0.5);

@@ -16,8 +16,8 @@ class ConfigFilesTest {
         "snowpine", "shiverfjord", "sunscar", "dunesea", "emberleaf", "deepeye", "rustreach", "marblehold", "beryl", "verdigris",
         "wreckers", "whisperdeep", "lanternport", "kharadun", "breezespire", "aurum", "pyre", "verdhollow", "coralmere",
         "palehollow", "geodehaven", "mirewood", "mooshroom", "starfall", "floes", "skerry");
-    static final Set<String> EVENTS = Set.of("solar_eclipse", "volcanic_eruption", "tsunami", "heat_wave", "cold_snap",
-        "sandstorm", "aurora", "meteor_shower");
+    static final Set<String> EVENTS = Set.of("earthquake", "solar_eclipse", "volcanic_eruption", "tsunami", "heat_wave", "cold_snap",
+        "sandstorm", "aurora", "meteor_shower", "blood_moon");
 
     static YamlConfiguration load(String name) {
         return YamlConfiguration.loadConfiguration(new InputStreamReader(
@@ -52,6 +52,25 @@ class ConfigFilesTest {
         for (String r : e.getStringList("events.sandstorm.regions")) assertTrue(REGIONS.contains(r), r);
         for (String k : List.of("heat_wave", "cold_snap", "aurora"))
             for (String b : e.getStringList("events." + k + ".belts")) assertNotNull(Belt.fromKey(b), k + " belt " + b);
+        var profiles = load("config.yml").getConfigurationSection("fog.profiles").getKeys(false);
+        Set<Double> densities = new HashSet<>();
+        for (String k : keys) {
+            assertTrue(profiles.contains(e.getString("events." + k + ".fog.profile")), k + " fog profile");
+            double density = e.getDouble("events." + k + ".fog.density");
+            assertTrue(density > 0 && density <= 1 && densities.add(density), k + " distinct peak fog level");
+        }
+        assertFalse(e.getMapList("events.volcanic_eruption.volcanoes").isEmpty(), "Pyre is built in");
+        // Every pack sound named in the files exists in the pack and has a vanilla fallback.
+        for (String key : keys) {
+            var sounds = e.getConfigurationSection("events." + key + ".sounds");
+            if (sounds != null) for (String s : sounds.getKeys(false)) {
+                String k = sounds.getString(s + ".key");
+                if (k.startsWith("ucucraft_weather:")) {
+                    assertTrue(net.ucucraft.weather.fx.Sounds.defines(k), key + " " + s + ": " + k + " not in the pack");
+                    assertNotNull(sounds.getString(s + ".fallback"), key + " " + s + " needs a fallback");
+                }
+            }
+        }
     }
 
     @Test
@@ -63,5 +82,8 @@ class ConfigFilesTest {
         for (String biome : c.getConfigurationSection("fog.biomes").getKeys(false))
             assertTrue(profiles.contains(c.getString("fog.biomes." + biome + ".profile")), biome);
         assertNotNull(Belt.fromKey(c.getString("fallback-belt")));
+        var looks = net.ucucraft.weather.fx.FxConfig.looks(c.getConfigurationSection("fog"), w -> fail(w));
+        assertEquals(profiles.size(), looks.size(), "every profile is a valid fog look");
+        assertTrue(net.ucucraft.weather.fx.Sounds.defines(c.getString("wind.sound.key")));
     }
 }

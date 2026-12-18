@@ -19,8 +19,21 @@ fallback-belt: temperate
 # follow local weather.
 control-world-weather: true
 
-# Tell players in the world when a new season begins.
+# Language of player-facing text: lang/en.yml or lang/uk.yml.
+language: en
+
+# Tell players in the world when a new season begins: a title across the screen and a chat line.
 announce-seasons: true
+
+# The line above the hotbar: "Season — weather", plus events running where the player stands
+# with their time left. It waits while another plugin's action bar message shows. Players turn
+# it off and on with /climate hud; default-on is the choice for players who never did.
+hud:
+  enabled: true
+  default-on: true
+  # Ticks between refreshes (5-40). The client fades the line out about 3 seconds after the last one.
+  interval: 20
+  season-colors: {spring: green, summer: yellow, autumn: gold, winter: aqua}
 
 performance:
   # Ticks between per-player updates (weather, temperature, rain, effects, HUD).
@@ -33,10 +46,10 @@ performance:
   spawn-tries: 6
   # Seconds a cached growth temperature stays valid per chunk.
   growth-cache-seconds: 30
-  # Players farther than this from a weather system centre skip particle work for it (blocks).
+  # Range in blocks for shared wind, snow and fog accent particles (16..512).
   view-distance: 160
 
-# Multiplies how fast systems move and age. Test aid; keep 1 in play (/uw timescale).
+# Multiplies how fast systems move and age. Test aid; keep 1 in play (/climate timescale).
 timescale: 1.0
 
 temperature:
@@ -74,14 +87,19 @@ rain:
   real-lightning: false
   lightning-distance: [40, 160]
   # Snow where our temperature says snow but the biome would render rain: drawn as particles.
-  snow-particles: {particle: SNOWFLAKE, count: 40, spread: 10}
+  # Fraction of each six-minute local cycle with a snow shower. Systems can add more snow.
+  snow-coverage: 0.75
+  snowy-biomes: [minecraft:snowy_plains, minecraft:snowy_taiga, minecraft:snowy_beach, minecraft:snowy_slopes,
+                 minecraft:grove, minecraft:ice_spikes, minecraft:frozen_peaks, minecraft:jagged_peaks,
+                 minecraft:frozen_river, minecraft:frozen_ocean, minecraft:deep_frozen_ocean]
+  snow-particles: {particle: SNOWFLAKE, count: 60, spread: 18}
 
 wind:
   # Streak particles around players when the wind is at least min-strength.
   particles:
     enabled: true
     min-strength: 0.45
-    particle: CLOUD
+    particle: WHITE_ASH
     count: 6
     speed: 0.35
   # Leaves in forests on windy days (biome key contains one of these words).
@@ -90,22 +108,35 @@ wind:
     particle: TINTED_LEAVES
     count: 4
     biomes: [forest, taiga, jungle, grove, garden, cherry, swamp]
-  # Ambient wind sound when windy, at most every interval.
-  sound: {key: minecraft:item.elytra.flying, volume: 0.25, pitch: 0.6, interval: 6s, min-strength: 0.7}
+  # Wind ambience while exposed and windy, from upwind; it stops when you go indoors or the wind drops.
+  # key is the weather pack's sound; fallback plays for players without the pack.
+  sound: {key: "ucucraft_weather:ambient.wind", fallback: minecraft:item.elytra.flying, volume: 0.7, pitch: 1.0,
+          interval: 7s, min-strength: 0.65, category: ambient}
 
-# Particle mist drawn around each player. Real view-distance fog needs biome data in the map's
-# datapack (see docs/TEST_PROTOCOL.md, "Fog"); this mist works without a resource pack.
+# Real fog, drawn by the client like nether fog: it thickens with distance, tints the sky and
+# hides the horizon. Each player gets their own: the plugin moves the player's clock into a
+# range a generated data pack fills with these looks (see README, "Fog and sky"). Colours,
+# distances and the profile list are read at startup: restart after changing them.
 fog:
   enabled: true
+  # Density steps between clear and full (2..32). More steps, smoother changes.
+  levels: 32
+  # color: fog colour. distance: [fog end at full density, at the lightest density] in blocks.
+  # Optional: sky (sky tint), clouds (cloud tint), light (tint of sunlit ground), darkness
+  # (0..1, how much full density dims daylight), particle (accent particles drawn in the fog).
   profiles:
-    mist:      {particle: DUST, color: "#D8DDE2", size: 3.0, count: 26, spread: 9, height: 3}
-    sea_mist:  {particle: DUST, color: "#E6EEF2", size: 3.5, count: 30, spread: 10, height: 2.5}
-    snow_haze: {particle: DUST, color: "#F4F8FF", size: 3.0, count: 24, spread: 9, height: 3}
-    pale:      {particle: DUST, color: "#C9CBC4", size: 3.5, count: 34, spread: 8, height: 3.5}
-    swamp:     {particle: DUST, color: "#9FAE96", size: 3.0, count: 26, spread: 9, height: 2}
-    storm:     {particle: DUST, color: "#8E959C", size: 3.0, count: 22, spread: 10, height: 4}
-    ash:       {particle: ASH, count: 60, spread: 10, height: 6}
-    sand:      {particle: DUST, color: "#D9B26F", size: 2.5, count: 50, spread: 9, height: 3}
+    mist:      {color: "#C4CDD5", distance: [20, 200]}
+    sea_mist:  {color: "#D2DEE6", distance: [28, 220]}
+    snow_haze: {color: "#E6ECF4", distance: [18, 180], sky: "#D9E2EE"}
+    pale:      {color: "#B4B8B0", distance: [10, 110], sky: "#A4A9A0", clouds: "#B0B4AC"}
+    swamp:     {color: "#7C8A68", distance: [14, 140], sky: "#8E9A7E", light: "#C8E0A0"}
+    storm:     {color: "#5C646D", distance: [28, 200], sky: "#4C545D", clouds: "#5A626B", darkness: 0.3}
+    ash:       {color: "#3A302B", distance: [7, 70], sky: "#3D2C25", clouds: "#3A2E2A", light: "#FF9A5A", darkness: 0.5,
+                particle: {particle: ASH, count: 60, spread: 10, height: 6}}
+    sand:      {color: "#C99A55", distance: [6, 72], sky: "#C8A06A", clouds: "#D8B07A", light: "#FFD9A0", darkness: 0.2,
+                particle: {particle: DUST, color: "#D9B26F", size: 1.5, count: 40, spread: 9, height: 3}}
+    haze:      {color: "#E8D9B8", distance: [60, 260], sky: "#D8CCB0"}
+    blood:     {color: "#4A1012", distance: [40, 240], sky: "#3A0A0C", light: "#FF5A48"}
   # Persistent fog by biome key: profile and density 0..1, scaled by the season's fog multiplier.
   biomes:
     minecraft:pale_garden: {profile: pale, density: 0.85}
@@ -120,21 +151,47 @@ fog:
     minecraft:swamp: {profile: swamp, density: 0.45}
     minecraft:mangrove_swamp: {profile: swamp, density: 0.5}
     minecraft:dark_forest: {profile: mist, density: 0.25}
-  # Fog along every coast: over land within about distance blocks of open sea, and over sea
-  # near land. Needs Natural Resources for the coastline; otherwise beach biomes count.
+  # Mist fades inland over 80 blocks and grows denser over the configured offshore distance.
+  # Without Natural Resources the beach biomes use the floor density.
   shore:
     enabled: true
     profile: sea_mist
-    distance: 32
-    density: 0.55
-    # Strongest at dawn, thinning by afternoon: density × (floor + (1 − floor) × morning curve).
-    floor: 0.3
+    distance: 320
+    density: 0.95
+    # Minimum coast haze density. It rises smoothly toward density with distance from shore.
+    floor: 0.05
   # Precipitation adds mist: density = precipitation × this.
   rain-mist: 0.35
   storm-profile: storm
 
+# Event skies for each player: the eclipse darkening and its corona, the blood moon's red night,
+# the aurora's violet night.
+sky:
+  enabled: true
+
+# The weather resource pack: eclipse moon and corona, blood moon, aurora curtains, tsunami wave, eruption plume and
+# the custom sounds. Built at startup (a copy is written to UcucraftWeather-Pack.zip for merging
+# into another pack) and offered on join next to other packs. Players without it still get real
+# fog and skies, with particles and vanilla sounds instead of models and custom sounds.
+resource-pack:
+  enabled: true
+  send-on-join: true
+  # Kick players who decline the pack.
+  required: false
+  prompt: "<gray>Weather effects: eclipses, auroras, waves, eruptions and sounds</gray>"
+  # Host the zip yourself (or inside a merged pack): its URL here turns the built-in server off.
+  url: ""
+  # true when every client already has these assets (merged into another pack you send).
+  assume-loaded: false
+  host:
+    enabled: true
+    port: 8102
+    bind: 0.0.0.0
+    # Host players download from. Empty uses the address they typed to join.
+    public-address: ""
+
 # Buffs and debuffs. Rules apply while every listed condition holds:
-#   clear cloudy rain snow storm blizzard fog windy heat cold day night
+#   clear cloudy rain snow storm blizzard fog windy slippery heat cold day night
 # exposed: true = only under open sky, false = only under a roof, omitted = both.
 # Cold and heat use the felt temperature, which counts shelter and nearby fire.
 # Potion effects are refreshed while the rule holds and fade a few seconds after.
@@ -186,6 +243,26 @@ growth:
       curve: none
       blocks: [NETHER_WART, CHORUS_FLOWER, CHORUS_PLANT, RED_MUSHROOM, BROWN_MUSHROOM, CAVE_VINES, CAVE_VINES_PLANT]
 
-# Debug HUD (/uw debug): action bar refresh in ticks.
+# Debug HUD (/climate debug): action bar refresh in ticks.
 debug:
   hud-interval: 10
+
+# Gameplay and cosmetic controls. Existing seasonal temperature and moving systems stay active.
+daily-weather: true
+greenhouses: true
+shore-ice: true
+particle-density: 1.0  # 0..3 for ambient weather, seismic dust and wave spray
+dynmap:
+  enabled: true
+  refresh-seconds: 10
+  grid-spacing: 896
+  # Windy-style Wind and Fog layers (animated streamlines over a wind-speed colour field).
+  # Needs '- class: org.dynmap.ClientComponent' with 'type: ucucraftweather' under components in
+  # plugins/dynmap/configuration.txt; the plugin installs the script into Dynmap's web folder.
+  field:
+    enabled: true
+    spacing: 80            # blocks between samples
+    refresh-seconds: 15
+    smoothing: 3           # 3x3 blur passes over the samples
+  # Dynmap's web folder when it is not plugins/dynmap/<webpath>.
+  web-dir: ""

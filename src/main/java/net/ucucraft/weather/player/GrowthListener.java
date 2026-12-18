@@ -8,6 +8,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.ucucraft.weather.Settings;
 import net.ucucraft.weather.WeatherService;
 import net.ucucraft.weather.model.GrowthCurve;
+import net.ucucraft.weather.model.Greenhouse;
+import net.ucucraft.weather.model.Greenhouse.Cell;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -36,7 +38,7 @@ public final class GrowthListener implements Listener {
     private static final int REACH_XZ = 8, REACH_Y = 32;
 
     private final WeatherService service;
-    private record Key(java.util.UUID world, int chunkX, int chunkZ, boolean exposed, boolean deep) {}
+    private record Key(java.util.UUID world, int chunkX, int chunkZ, boolean exposed, boolean deep, long day) {}
 
     private final Map<Key, double[]> cache = new HashMap<>();
     private final List<long[]> bonemeal = new ArrayList<>();
@@ -61,9 +63,26 @@ public final class GrowthListener implements Listener {
         return curve.factor(temperature(w, block));
     }
 
+    public boolean greenhouse(Block block) {
+        if (!service.settings().greenhouses) return false;
+        World world = block.getWorld();
+        return Greenhouse.enclosed((dx, dy, dz) -> {
+            int x = block.getX() + dx, y = block.getY() + dy, z = block.getZ() + dz;
+            if (y >= world.getMaxHeight() || !world.isChunkLoaded(x >> 4, z >> 4)) return Cell.UNKNOWN;
+            Block b = world.getBlockAt(x, y, z);
+            Material material = b.getType();
+            if (material == Material.GLASS || material.name().endsWith("_STAINED_GLASS")) return Cell.GLASS;
+            if (material.name().endsWith("_DOOR") && b.getBlockData() instanceof org.bukkit.block.data.Openable door)
+                return door.isOpen() ? Cell.OPEN : Cell.WALL;
+            return material.isOccluding() || material.name().endsWith("GLASS_PANE") ? Cell.WALL : Cell.OPEN;
+        });
+    }
+
     private double temperature(WorldWeather w, Block block) {
         boolean exposed = block.getY() >= block.getWorld().getHighestBlockYAt(block.getX(), block.getZ());
-        var key = new Key(w.world.getUID(), block.getX() >> 4, block.getZ() >> 4, exposed, block.getY() < 40);
+        // Enclosures are block-specific. A neighbouring shed must never inherit the greenhouse bonus.
+        if (!exposed && greenhouse(block)) return Greenhouse.temperature(service.temperature(w, block));
+        var key = new Key(w.world.getUID(), block.getX() >> 4, block.getZ() >> 4, exposed, block.getY() < 40, w.date(service.settings().calendar).day());
         long now = System.currentTimeMillis();
         double[] hit = cache.get(key);
         if (hit != null && now - (long) hit[1] < service.settings().performance.growthCacheMillis()) return hit[0];

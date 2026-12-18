@@ -3,8 +3,6 @@ package net.ucucraft.weather;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Logger;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.ucucraft.weather.api.SeasonChangeEvent;
 import net.ucucraft.weather.event.EventManager;
 import net.ucucraft.weather.model.*;
@@ -21,12 +19,18 @@ import org.bukkit.block.Block;
 public final class WeatherService {
     private final Logger log;
     private final DataStore data;
+    private final DisasterFluids fluids = new DisasterFluids();
+
+    public DisasterFluids fluids() {
+        return fluids;
+    }
     private Settings settings;
     private ClimateSource climate;
     private final Temperature temperature;
     private final EventManager events;
     private final Map<String, WorldWeather> worlds = new LinkedHashMap<>();
     private double timescale;
+    private net.ucucraft.weather.fx.Fx fx;
 
     public WeatherService(Settings settings, ClimateSource climate, DataStore data, Logger log) {
         this.settings = settings;
@@ -48,6 +52,7 @@ public final class WeatherService {
         events.stopAll();
         events.configure(settings.events);
         for (WorldWeather w : worlds.values()) {
+            w.landmasses = climate.landmasses(w.world, settings.bounds(w.world.getName()));
             w.atmosphere.configure(settings.climate, settings.systemTypes, settings.wind, settings.bounds(w.world.getName()),
                 settings.performance.spawnTries());
             w.atmosphere.systems().removeIf(s -> w.atmosphere.type(s.type.key()) == null);
@@ -70,11 +75,21 @@ public final class WeatherService {
                 settings.bounds(name), settings.performance.spawnTries());
             var w = new WorldWeather(world, atmosphere, data.dayOffset(name));
             Calendar.Date date = w.date(settings.calendar);
+            w.landmasses = climate.landmasses(world, settings.bounds(name));
             w.seasonIndex = date.seasonIndex();
             int n = atmosphere.spawn(date.season(), settings.calendar.seasonalSwing(date.yearFraction()), ThreadLocalRandom.current(), true);
             worlds.put(name, w);
             log.info("Weather running in " + name + ": " + date.season().displayName() + ", day " + date.day() + ", " + n + " systems");
         }
+    }
+
+    /** The client visual layer, or null in tests. */
+    public net.ucucraft.weather.fx.Fx fx() {
+        return fx;
+    }
+
+    public void fx(net.ucucraft.weather.fx.Fx fx) {
+        this.fx = fx;
     }
 
     public Settings settings() {
@@ -95,6 +110,11 @@ public final class WeatherService {
 
     public Collection<WorldWeather> worlds() {
         return worlds.values();
+    }
+
+    public void unload(World world) {
+        events.stop(world, null);
+        worlds.remove(world.getName());
     }
 
     public WorldWeather of(World world) {
@@ -133,9 +153,24 @@ public final class WeatherService {
         String from = w.seasonIndex < 0 ? date.season().key() : settings.calendar.seasons().get(w.seasonIndex).key();
         w.seasonIndex = date.seasonIndex();
         Bukkit.getPluginManager().callEvent(new SeasonChangeEvent(w.world, from, date.season().key()));
-        if (settings.announceSeasons)
-            for (var p : w.world.getPlayers())
-                p.sendMessage(Component.text(date.season().displayName() + " has come.", NamedTextColor.GOLD));
+        if (settings.announceSeasons) announceSeason(w, date);
+    }
+
+    /** A title across the screen and a chat line, for everyone in the world. */
+    private void announceSeason(WorldWeather w, Calendar.Date date) {
+        var lang = Lang.get();
+        String key = date.season().key();
+        String name = lang.season(date.season());
+        String days = String.valueOf(date.season().days());
+        var title = net.kyori.adventure.title.Title.title(
+            lang.plain(lang.has("season.title." + key) ? "season.title." + key : "season.title.default", "season", name),
+            lang.plain(lang.has("season.subtitle." + key) ? "season.subtitle." + key : "season.subtitle.default", "season", name, "days", days),
+            net.kyori.adventure.title.Title.Times.times(java.time.Duration.ofMillis(800), java.time.Duration.ofSeconds(4),
+                java.time.Duration.ofMillis(1200)));
+        for (var p : w.world.getPlayers()) {
+            p.showTitle(title);
+            lang.send(p, "season.chat", "season", name, "days", days);
+        }
     }
 
     /** Moves the calendar so today is the given day of the given season. */
@@ -157,21 +192,93 @@ public final class WeatherService {
 
     /** The weather at a point. {@code felt} adds nearby fire when cold (players only). */
     public Snapshot snapshot(WorldWeather w, Location loc, boolean felt) {
+        return snapshot(w, loc, felt, false);
+    }
+
+    /** Map cells represent open air, even where no terrain chunk is loaded. */
+    public Snapshot surfaceSnapshot(WorldWeather w, Location loc) {
+        return snapshot(w, loc, false, true);
+    }
+
+    private Snapshot snapshot(WorldWeather w, Location loc, boolean felt, boolean surface) {
         World world = w.world;
         int x = loc.getBlockX(), y = loc.getBlockY(), z = loc.getBlockZ();
         ClimateSource.Local local = climate.at(world, x, y, z);
+        Calendar.Date date = w.date(settings.calendar);
+        Sky sky = sky(w, x, z, local, date, loc);
+        Atmosphere.Sample sample = sky.sample();
+        DailyWeather outlook = sky.outlook();
+        boolean aurora = sky.aurora();
+        boolean snowyBiome = world.isChunkLoaded(x >> 4, z >> 4)
+            && settings.rain.snowyBiomes().contains(world.getBiome(x, y, z).getKey().toString());
+        if (!aurora && snowyBiome) {
+            double snow = Snowfall.intensity(world.getGameTime(), world.getSeed(), x, z, settings.rain.snowCoverage());
+            sample = new Atmosphere.Sample(Math.max(sample.precipitation(), snow), sample.storm(), sample.fog(),
+                Math.max(sample.cloud(), snow), sample.wind());
+        }
+        boolean exposed = surface || world.isChunkLoaded(x >> 4, z >> 4) && y >= world.getHighestBlockYAt(x, z);
+        var in = new Temperature.Input(local.belt(), local.region(), y, local.surfaceY(), exposed, date.timeOfDay(),
+            settings.calendar.seasonalSwing(date.yearFraction()), sample, events.temperature(world, x, z));
+        Temperature.Breakdown t = temperature.compute(in, outlook.degrees());
+        double heat = felt && t.total() < settings.thresholds.cold() + 10 ? heatSource(loc) : 0;
+        Set<Conditions> conditions = Conditions.of(sample, t.total() + heat, date.timeOfDay(), settings.thresholds, snowyBiome);
+        if (outlook == DailyWeather.SLIPPERY || (conditions.contains(Conditions.RAIN)
+                && (date.season().key().equals("spring") || t.total() < 3))
+                || (conditions.contains(Conditions.SNOW) && date.season().key().equals("winter")))
+            conditions.add(Conditions.SLIPPERY);
+        return new Snapshot(local, sample, t, conditions, date, exposed, heat, aurora, outlook);
+    }
+
+    /** The open-sky weather over a column: moving systems, the day's outlook, auroras and event winds. */
+    public record Sky(Atmosphere.Sample sample, DailyWeather outlook, boolean aurora) {}
+
+    /**
+     * The weather over a column, the same for every observer and wherever players are. Never loads
+     * chunks. Snowy-biome flurries and everything below the sky are added per location by callers.
+     */
+    public Sky sky(WorldWeather w, int x, int z, ClimateSource.Local local, Calendar.Date date, Location at) {
+        World world = w.world;
         Atmosphere.Sample sample = w.atmosphere.sample(x, z, w.seconds);
+        DailyWeather outlook = settings.dailyWeather
+            ? DailyWeather.forecast(world.getSeed(), date.day(), DailyWeather.region(local.region(), x, z),
+                date.season().key(), settings.climate.region(local.region()).wetness())
+            : DailyWeather.FAIR;
+        sample = outlook.apply(sample, w.atmosphere.windOverride() != null);
+        boolean aurora = events.auroraAt(at);
+        // An aurora clears the weather systems as well as the extra snowy-biome showers.
+        if (aurora) sample = new Atmosphere.Sample(0, 0, 0, 0, sample.wind());
         Vec eventWind = events.wind(world, x, z);
         if (eventWind != null) sample = new Atmosphere.Sample(sample.precipitation(), sample.storm(), sample.fog(),
             sample.cloud(), sample.wind().plus(eventWind));
-        boolean exposed = world.isChunkLoaded(x >> 4, z >> 4) && y >= world.getHighestBlockYAt(x, z);
+        return new Sky(sample, outlook, aurora);
+    }
+
+    /**
+     * One web-map cell: the open-sky wind and weather fog at a column. coast is the distance to the
+     * mapped coastline (−1 unknown); callers cache it because the coast never moves.
+     */
+    public net.ucucraft.weather.model.FieldGrid.Cell mapCell(WorldWeather w, int x, int z, double coast,
+                                                             List<String> kinds) {
+        World world = w.world;
+        ClimateSource.Local local = climate.at(world, x, world.getSeaLevel(), z);
+        int y = local.mapped() ? Math.max(world.getSeaLevel(), local.surfaceY() + 1) : world.getSeaLevel() + 1;
+        Location at = new Location(world, x + 0.5, Math.clamp(y, world.getMinHeight(), world.getMaxHeight() - 1), z + 0.5);
         Calendar.Date date = w.date(settings.calendar);
-        var in = new Temperature.Input(local.belt(), local.region(), y, local.surfaceY(), exposed, date.timeOfDay(),
-            settings.calendar.seasonalSwing(date.yearFraction()), sample, events.temperature(world, x, z));
-        Temperature.Breakdown t = temperature.compute(in);
-        double heat = felt && t.total() < settings.thresholds.cold() + 10 ? heatSource(loc) : 0;
-        Set<Conditions> conditions = Conditions.of(sample, t.total() + heat, date.timeOfDay(), settings.thresholds);
-        return new Snapshot(local, sample, t, conditions, date, exposed, heat);
+        Sky sky = sky(w, x, z, local, date, at);
+        FogChoice event = events.fog(at);
+        FogChoice fog = sky.aurora() ? (event == null ? FogChoice.NONE : event)
+            : settings.fog.enabled() ? weatherFog(date, local, sky.sample(), coast, false, event) : FogChoice.NONE;
+        int kind = fog.profile() == null ? 0 : Math.max(0, kinds.indexOf(fog.profile()));
+        Vec wind = sky.sample().wind();
+        return new net.ucucraft.weather.model.FieldGrid.Cell(wind.x(), wind.z(), fog.density(), kind);
+    }
+
+    /** Distance to the mapped coast from a column for map fog, or −1 without the map. */
+    public double mapCoast(World world, int x, int z) {
+        ClimateSource.Local local = climate.at(world, x, world.getSeaLevel(), z);
+        if (!local.mapped()) return -1;
+        Double d = climate.coastDistance(world, x, z, local.openSea() ? settings.fog.shoreDistance() : 80);
+        return d == null ? -1 : d;
     }
 
     /** Temperature for growth at a block, without player-only terms. */
@@ -187,6 +294,7 @@ public final class WeatherService {
         for (int dx = -r; dx <= r; dx++)
             for (int dy = -1; dy <= 2; dy++)
                 for (int dz = -r; dz <= r; dz++) {
+                    if (!loc.getWorld().isChunkLoaded((centre.getX() + dx) >> 4, (centre.getZ() + dz) >> 4)) continue;
                     Material m = centre.getRelative(dx, dy, dz).getType();
                     if (h.blocks().contains(m)) return h.warmth();
                 }
@@ -197,34 +305,79 @@ public final class WeatherService {
     public FogChoice fog(WorldWeather w, Location loc, Snapshot s, ShoreCache shore) {
         Settings.Fog f = settings.fog;
         if (!f.enabled()) return FogChoice.NONE;
-        double seasonFog = s.date().season().fog();
+        // Deep under the surface (caves, mines) the sky's fog does not reach.
+        World world = w.world;
+        if (!s.exposed() && world.isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) {
+            int ground = s.local().mapped() ? s.local().surfaceY() : world.getHighestBlockYAt(
+                loc.getBlockX(), loc.getBlockZ(), org.bukkit.HeightMap.MOTION_BLOCKING_NO_LEAVES);
+            if (loc.getBlockY() < ground - settings.temperature.undergroundDepth()) return FogChoice.NONE;
+        }
+        FogChoice event = events.fog(loc);
+        if (s.aurora()) return event == null ? FogChoice.NONE : event;
         FogChoice best = FogChoice.NONE;
         Biome biome = loc.getBlock().getBiome();
         Settings.BiomeFog bf = f.biomes().get(biome.getKey().toString());
-        if (bf != null) best = best.max(new FogChoice(bf.profile(), Shapes.clamp01(bf.density() * seasonFog), "biome"));
-        if (f.shore() && s.exposed() && shore.isShore(this, w, loc))
-            best = best.max(new FogChoice(f.shoreProfile(), Shapes.clamp01(f.shoreDensity() * seasonFog * morning(s.date().timeOfDay())), "shore"));
-        if (s.weather().fog() > 0) best = best.max(new FogChoice("mist", s.weather().fog(), "fog bank"));
-        double rainMist = s.weather().precipitation() * f.rainMist();
+        double ambient = ambientFog(s.date().timeOfDay(), "heartland".equals(s.local().region()));
+        if (bf != null)
+            best = best.max(new FogChoice(bf.profile(), Shapes.clamp01(bf.density() * s.date().season().fog() * ambient), "biome"));
+        double coast = f.shore() ? shore.coastDistance(this, w, loc, s.local().openSea()) : -1;
+        boolean unmappedShore = f.shore() && coast < 0 && shore.isShore(this, w, loc);
+        return best.max(weatherFog(s.date(), s.local(), s.weather(), coast, unmappedShore, event));
+    }
+
+    /**
+     * Fog that belongs to the weather rather than to one spot: sea mist by distance from the coast,
+     * fog banks and misty days, rain mist and event fog. The same everywhere for every observer, so
+     * the web map shows what players meet. Biome haze and the underground cut-off are added per player.
+     *
+     * @param coast distance to the mapped coast, or −1 unknown
+     * @param shore an unmapped coast (beach biome) when coast is unknown
+     */
+    public FogChoice weatherFog(Calendar.Date date, ClimateSource.Local local, Atmosphere.Sample weather, double coast,
+                                boolean shore, FogChoice event) {
+        Settings.Fog f = settings.fog;
+        if (!f.enabled()) return FogChoice.NONE;
+        double seasonFog = date.season().fog();
+        double ambient = ambientFog(date.timeOfDay(), "heartland".equals(local.region()));
+        FogChoice best = FogChoice.NONE;
+        if (f.shore()) {
+            if (coast >= 0) {
+                // Distance from the coast thickens mist offshore and thins it inland.
+                double density = local.openSea()
+                    ? coastDensity(coast) * seasonFog * (0.78 + 0.22 * ambient)
+                    : f.shoreFloor() * (1 - Shapes.smoothstep(16, 80, coast)) * ambient;
+                if (density > 0.01) best = best.max(new FogChoice(f.shoreProfile(), Shapes.clamp01(density), "coast"));
+            } else if (shore) {
+                best = best.max(new FogChoice(f.shoreProfile(), f.shoreFloor() * ambient, "shore"));
+            }
+        }
+        if (weather.fog() > 0) best = best.max(new FogChoice("mist", weather.fog() * ambient, "fog bank"));
+        double rainMist = weather.precipitation() * f.rainMist();
         if (rainMist > 0)
-            best = best.max(new FogChoice(s.weather().storm() >= settings.thresholds.storm() ? f.stormProfile() : "mist", rainMist, "rain"));
-        FogChoice event = events.fog(w.world, loc.getX(), loc.getZ());
+            best = best.max(new FogChoice(weather.storm() >= settings.thresholds.storm() ? f.stormProfile() : "mist", rainMist, "rain"));
         if (event != null) best = best.max(event);
         return best;
     }
 
-    /** Coastal fog by time of day: thickest just after dawn, thinnest in the evening. */
-    private double morning(double timeOfDay) {
-        double floor = settings.fog.shoreFloor();
-        // timeOfDay 0 = 06:00. Peak about 06:45 (0.03), lowest about 18:45 (0.53).
-        double curve = 0.5 + 0.5 * Math.cos(2 * Math.PI * (timeOfDay - 0.03));
-        return floor + (1 - floor) * curve;
+    private static double ambientFog(double time, boolean heartland) {
+        double day = Shapes.smoothstep(0.015, 0.15, time) * (1 - Shapes.smoothstep(0.40, 0.55, time));
+        double dawn = Math.exp(-Math.pow(Math.sin(Math.PI * time), 2) / 0.035);
+        return 0.78 + 0.22 * dawn - (heartland ? 0.55 : 0.29) * day;
+    }
+
+    private double coastDensity(double distance) {
+        double near = settings.fog.shoreFloor();
+        double far = settings.fog.shoreDensity();
+        double progress = Shapes.smoothstep(16, settings.fog.shoreDistance(), distance);
+        return near + (far - near) * progress;
     }
 
     /** Per-player cache of the coastline test, refreshed after moving 8 blocks. */
     public static final class ShoreCache {
         private int x = Integer.MIN_VALUE, z;
         private boolean value;
+        private double coastDistance = -1;
+        private int coastX = Integer.MIN_VALUE, coastZ;
 
         boolean isShore(WeatherService service, WorldWeather w, Location loc) {
             int bx = loc.getBlockX(), bz = loc.getBlockZ();
@@ -238,6 +391,22 @@ public final class WeatherService {
                 value = key.contains("beach") || key.contains("shore") || key.equals("mushroom_fields");
             }
             return value;
+        }
+
+        private boolean sea;
+        private World cachedWorld;
+
+        double coastDistance(WeatherService service, WorldWeather w, Location loc, boolean openSea) {
+            int bx = loc.getBlockX(), bz = loc.getBlockZ();
+            if (cachedWorld != w.world || openSea != sea || Math.abs(bx - coastX) >= 8 || Math.abs(bz - coastZ) >= 8) {
+                cachedWorld = w.world;
+                sea = openSea;
+                coastX = bx;
+                coastZ = bz;
+                Double mapped = service.climate.coastDistance(w.world, bx, bz, openSea ? service.settings.fog.shoreDistance() : 80);
+                coastDistance = mapped == null ? -1 : mapped;
+            }
+            return coastDistance;
         }
     }
 

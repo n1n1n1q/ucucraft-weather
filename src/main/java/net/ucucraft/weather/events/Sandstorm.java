@@ -6,10 +6,8 @@ import java.util.random.RandomGenerator;
 import net.ucucraft.weather.WeatherService;
 import net.ucucraft.weather.event.ActiveEvent;
 import net.ucucraft.weather.event.EventType;
-import net.ucucraft.weather.model.Shapes;
 import net.ucucraft.weather.model.Vec;
 import net.ucucraft.weather.util.Specs.EffectSpec;
-import net.ucucraft.weather.world.FogChoice;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
@@ -38,15 +36,24 @@ public final class Sandstorm extends ActiveEvent {
 
         @Override
         public Target pickTarget(WeatherService service, WorldWeather world, RandomGenerator random) {
+            var at = randomColumn(service, world, random, 48, l -> suitableAt(service, world, l));
+            if (at != null) return new Target(at);
+            // Biome-only matches are known in loaded chunks: try where players are.
             var players = new ArrayList<>(world.world.getPlayers());
             Collections.shuffle(players, new Random(random.nextLong()));
             for (Player p : players) {
                 Location l = p.getLocation();
-                String region = service.climate().at(world.world, l.getBlockX(), l.getBlockY(), l.getBlockZ()).region();
-                if ((region != null && regions.contains(region)) || biomes.contains(l.getBlock().getBiome().getKey().toString()))
-                    return new Target(l.clone());
+                if (suitableAt(service, world, l)) return new Target(l.clone());
             }
             return null;
+        }
+
+        @Override
+        public boolean suitableAt(WeatherService service, WorldWeather world, Location at) {
+            if (regions.isEmpty() && biomes.isEmpty()) return true;
+            String region = service.climate().at(world.world, at.getBlockX(), at.getBlockY(), at.getBlockZ()).region();
+            return (region != null && regions.contains(region))
+                || biomes.contains(Objects.requireNonNullElse(loadedBiome(at), ""));
         }
 
         @Override
@@ -74,8 +81,13 @@ public final class Sandstorm extends ActiveEvent {
     }
 
     @Override
-    public FogChoice fog(double x, double z) {
-        return new FogChoice("sand", Shapes.clamp01(0.95 * falloff(x, z) * envelope()), "sandstorm");
+    protected Location soundSource(Player p) {
+        return null;                                    // the storm is all around
+    }
+
+    @Override public void mapInfo(Map<String, Object> out) {
+        Vec w = wind(center.getX(), center.getZ());
+        if (w != null) out.put("wind", new double[]{w.x(), w.z()});
     }
 
     @Override

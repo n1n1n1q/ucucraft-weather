@@ -4,22 +4,28 @@ plugins {
 }
 
 group = "net.ucucraft"
-version = "0.1.0"
+version = "0.9.0"
 
 repositories {
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://repo.extendedclip.com/releases/")
+    maven("https://repo.mikeprimm.com/")
 }
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.4.build.61-alpha")
     compileOnly("me.clip:placeholderapi:2.11.6")
+    compileOnly("us.dynmap:dynmap-api:3.4-beta-3@jar")
     if (file("../ucucraft-natural-resources").isDirectory) {
-        compileOnly("net.ucucraft:ucucraft-natural-resources:0.1.0")
+        compileOnly("net.ucucraft:ucucraft-natural-resources:0.9.0")
     } else {
-        compileOnly(files("libs/ucucraft-natural-resources-0.1.0.jar"))
+        compileOnly(files("libs/ucucraft-natural-resources-0.9.0.jar"))
     }
+    val menus = if (file("../ucucraft-countries").isDirectory) "com.ucucraft:ucucraft-countries:0.9.0"
+        else files("libs/ucucraft-countries-0.9.0.jar")
+    compileOnly(menus)
+    testImplementation(menus)
     testImplementation("io.papermc.paper:paper-api:26.4.build.61-alpha")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -38,15 +44,14 @@ tasks {
         filteringCharset = "UTF-8"
         val props = mapOf("version" to project.version)
         inputs.properties(props)
-        filesMatching("plugin.yml") {
+        filesMatching("paper-plugin.yml") {
             expand(props)
         }
     }
-    jar {
-        archiveBaseName.set("UcucraftWeather")
-    }
     test {
         useJUnitPlatform()
+        systemProperty("java.awt.headless", "true")
+        systemProperty("ui.previewDir", layout.buildDirectory.dir("ui-previews").get().asFile.absolutePath)
     }
     runServer {
         minecraftVersion("26.4")

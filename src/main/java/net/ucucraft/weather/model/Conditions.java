@@ -6,15 +6,19 @@ import java.util.Set;
 
 /** Named weather conditions derived from a sample and temperature, used by effects and display. */
 public enum Conditions {
-    CLEAR, CLOUDY, RAIN, SNOW, STORM, BLIZZARD, FOG, WINDY, HEAT, COLD, DAY, NIGHT;
+    SLIPPERY, CLEAR, CLOUDY, RAIN, SNOW, STORM, BLIZZARD, FOG, WINDY, HEAT, COLD, DAY, NIGHT;
 
     public record Thresholds(double rain, double storm, double fog, double windy, double blizzardWind, double snowBelow,
                              double heat, double cold) {}
 
     public static Set<Conditions> of(Atmosphere.Sample w, double celsius, double timeOfDay, Thresholds t) {
+        return of(w, celsius, timeOfDay, t, false);
+    }
+
+    public static Set<Conditions> of(Atmosphere.Sample w, double celsius, double timeOfDay, Thresholds t, boolean snowyBiome) {
         var set = EnumSet.noneOf(Conditions.class);
         boolean wet = w.precipitation() >= t.rain();
-        boolean snowy = wet && celsius <= t.snowBelow();
+        boolean snowy = wet && (snowyBiome || celsius <= t.snowBelow());
         if (wet) set.add(snowy ? SNOW : RAIN);
         if (w.storm() >= t.storm()) set.add(STORM);
         if (snowy && w.windStrength() >= t.blizzardWind()) set.add(BLIZZARD);

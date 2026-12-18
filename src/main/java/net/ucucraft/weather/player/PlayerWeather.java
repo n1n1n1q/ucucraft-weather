@@ -4,6 +4,11 @@ import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.ucucraft.weather.fx.Displays;
+import net.ucucraft.weather.fx.FxTimeline;
+import net.ucucraft.weather.fx.PackBuilder;
+import org.bukkit.entity.ItemDisplay;
+import org.joml.Vector3f;
 import net.ucucraft.weather.Settings;
 import net.ucucraft.weather.WeatherService;
 import net.ucucraft.weather.model.Conditions;
@@ -15,6 +20,7 @@ import net.ucucraft.weather.world.Snapshot;
 import net.ucucraft.weather.world.WorldWeather;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Particle;
 import org.bukkit.NamespacedKey;
 import org.bukkit.WeatherType;
 import org.bukkit.World;
@@ -31,8 +37,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 /**
  * Delivers the local weather to each player: rain or snow (per-player weather), snow
  * particles, fog mist, wind streaks and sound, lightning nearby, buffs and debuffs, and the
- * debug HUD. Two cadences: a state update every player-interval ticks, and particle bursts
- * every particle-interval ticks from the cached state (no recomputation).
+ * debug HUD. Sky transitions and particles use the cached player state between samples.
  */
 public final class PlayerWeather implements Listener {
     /** Cached per-player state. */
@@ -40,11 +45,20 @@ public final class PlayerWeather implements Listener {
         Snapshot snapshot;
         FogChoice fog = FogChoice.NONE;
         FogChoice fogOverride;
+        FogChoice desired = FogChoice.NONE;
+        FogChoice stable = FogChoice.NONE;
+        String pending;
+        int pendingTicks;
+        net.ucucraft.weather.fx.SkyFx.Look sky;
+        net.ucucraft.weather.fx.SkyFx.Look skyOverride;
+        ItemDisplay corona, moon, bloodMoon;
+        int bloodTint = -1;
         Boolean raining;
         boolean snowing;
         boolean debug;
         double speedModifier;
         long lastWindSound;
+        boolean windSounding;
         final WeatherService.ShoreCache shore = new WeatherService.ShoreCache();
     }
 
@@ -67,6 +81,11 @@ public final class PlayerWeather implements Listener {
         return s == null ? null : s.fog;
     }
 
+    public boolean debugging(Player p) {
+        State s = states.get(p.getUniqueId());
+        return s != null && s.debug;
+    }
+
     public boolean toggleDebug(Player p, Boolean on) {
         State s = states.computeIfAbsent(p.getUniqueId(), k -> new State());
         s.debug = on != null ? on : !s.debug;
@@ -77,6 +96,11 @@ public final class PlayerWeather implements Listener {
     /** Forces a fog profile and density for one player (test aid); null clears it. */
     public void fogOverride(Player p, FogChoice fog) {
         states.computeIfAbsent(p.getUniqueId(), k -> new State()).fogOverride = fog;
+    }
+
+    /** Forces an event sky for one player (test aid); null clears it. */
+    public void skyOverride(Player p, net.ucucraft.weather.fx.SkyFx.Look look) {
+        states.computeIfAbsent(p.getUniqueId(), k -> new State()).skyOverride = look;
     }
 
     // State update
@@ -93,7 +117,9 @@ public final class PlayerWeather implements Listener {
             Location loc = p.getLocation();
             Snapshot snap = service.snapshot(w, loc, true);
             s.snapshot = snap;
-            s.fog = s.fogOverride != null ? s.fogOverride : service.fog(w, loc, snap, s.shore);
+            s.desired = s.fogOverride != null ? s.fogOverride : service.fog(w, loc, snap, s.shore);
+            s.sky = s.skyOverride != null ? s.skyOverride : service.events().sky(p);
+            if (service.fx() != null) celestial(p, s);
             precipitation(p, s, snap, st);
             lightning(p, w, snap, st);
             if (st.effects.enabled()) effects(p, s, snap, st);
@@ -103,9 +129,117 @@ public final class PlayerWeather implements Listener {
         }
     }
 
+    /** A short hold rejects one-sample biome changes. Only the timeline slot changes between samples. */
+    public void updateSky() {
+        if (service.fx() == null) return;
+        int levels = service.settings().fog.levels();
+        for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
+            State s = states.get(p.getUniqueId());
+            if (s == null || s.snapshot == null) continue;
+            FogChoice target = s.desired;
+            if (!Objects.equals(s.pending, target.profile())) {
+                s.pending = target.profile();
+                s.pendingTicks = 0;
+            }
+            if (Objects.equals(target.profile(), s.stable.profile()) || s.fogOverride != null || s.pendingTicks >= 14) {
+                s.stable = target;
+            } else s.pendingTicks += 2;
+
+            // Fade to the shared lightest shade before changing hue. Stay on the current
+            // level near a rounding boundary so tiny changes don't keep flipping the clock.
+            int level = (int)Math.round(s.fog.density() * levels);
+            boolean switchHue = !Objects.equals(s.fog.profile(), s.stable.profile());
+            if (switchHue && level > 1) {
+                s.fog = new FogChoice(s.fog.profile(), (level - 1.0) / levels, s.fog.source());
+            } else {
+                double delta = s.stable.density() * levels - level;
+                if (switchHue && s.stable.density() * levels > 0.62) level = 1;
+                else if (Math.abs(delta) > 0.62) level += delta > 0 ? 1 : -1;
+                s.fog = level <= 0 ? FogChoice.NONE : new FogChoice(s.stable.profile(), level / (double) levels, s.stable.source());
+            }
+            service.fx().sky().apply(p, s.fog, s.sky);
+        }
+    }
+
+    /**
+     * Sun and moon pieces drawn by the pack in front of the vanilla sky, 64 blocks out along the
+     * sun's or moon's direction: the eclipse moon sliding across the sun, the corona while the
+     * timeline hides the sun at totality, and the blood moon over the vanilla moon.
+     */
+    private void celestial(Player p, State state) {
+        var fx = service.fx();
+        var look = state.sky;
+        boolean pack = fx.hasPack(p);
+        double angle = FxTimeline.sunRadians(p.getWorld().getTime());
+        float sx = (float) -Math.sin(angle), sy = (float) Math.cos(angle);
+        Location anchor = p.getEyeLocation();
+        anchor.setYaw(0);
+        anchor.setPitch(0);
+
+        Integer slot = fx.sky().slot(p);
+        var layout = fx.sky().layout();
+        boolean eclipse = pack && look != null && look.kind() == net.ucucraft.weather.fx.SkyFx.Look.Kind.ECLIPSE && sy > -0.15;
+        boolean totality = eclipse && slot != null && layout != null && slot >= layout.eclipseSlot(FxTimeline.TOTALITY)
+            && slot <= layout.eclipseSlot(FxTimeline.ECLIPSE_LEVELS);
+        if (totality) {
+            state.corona = ensure(p, state.corona, PackBuilder.ECLIPSE, anchor);
+            sky(state.corona, sx, sy, PackBuilder.SKY_DISTANCE, new Vector3f(), PackBuilder.CORONA_WIDTH);
+        } else state.corona = remove(state.corona);
+
+        if (eclipse && look.coverage() > 0) {
+            // The moon crosses along the sun's path, tilted a little so it passes off-centre.
+            float tx = (float) -Math.cos(angle), ty = (float) -Math.sin(angle);
+            float reach = (float) (look.moon() * (PackBuilder.MOON_WIDTH + 9.6) / 2);
+            var offset = new Vector3f(tx * 0.95f, ty * 0.95f, 0.31f).normalize().mul(reach);
+            state.moon = ensure(p, state.moon, PackBuilder.ECLIPSE_MOON, anchor);
+            sky(state.moon, sx, sy, PackBuilder.SKY_DISTANCE - 1, offset, PackBuilder.MOON_WIDTH);
+        } else state.moon = remove(state.moon);
+
+        if (pack && look != null && look.kind() == net.ucucraft.weather.fx.SkyFx.Look.Kind.BLOOD_MOON && -sy > -0.15) {
+            boolean fresh = state.bloodMoon == null || !state.bloodMoon.isValid();
+            state.bloodMoon = ensure(p, state.bloodMoon, PackBuilder.BLOOD_MOON, anchor);
+            if (fresh) state.bloodTint = -1;
+            sky(state.bloodMoon, -sx, -sy, PackBuilder.SKY_DISTANCE, new Vector3f(), PackBuilder.BLOOD_MOON_WIDTH);
+            // From pale to blood red as the event deepens, in 16 steps so the item changes rarely.
+            int step = (int) Math.round(Shapes.clamp01(look.strength()) * 16);
+            if (step != state.bloodTint) {
+                state.bloodTint = step;
+                Displays.tint(state.bloodMoon, org.bukkit.Color.fromRGB(FxTimeline.lerpRgb(0xF2EEE4, 0xC8160E, step / 16.0)));
+            }
+        } else state.bloodMoon = remove(state.bloodMoon);
+    }
+
+    private ItemDisplay ensure(Player p, ItemDisplay d, String model, Location anchor) {
+        var fx = service.fx();
+        if (d == null || !d.isValid() || d.getWorld() != p.getWorld()) {
+            remove(d);
+            d = fx.displays().model(anchor, model);
+            d.setTeleportDuration(5);
+            fx.displays().show(d, p);
+        } else d.teleport(anchor);
+        return d;
+    }
+
+    /** Places a 3-block pack sheet at a distance along a sky direction (x up-east, y up), facing the eye. */
+    private static void sky(ItemDisplay d, float dx, float dy, float distance, Vector3f offset, float width) {
+        var at = new Vector3f(dx * distance, dy * distance, 0).add(offset);
+        Displays.transform(d, at, (float) Math.PI / 2, (float) Math.atan2(-dy, dx), new Vector3f(width / 3, width / 3, 1), 5);
+    }
+
+    private ItemDisplay remove(ItemDisplay d) {
+        if (d != null) service.fx().displays().remove(d);
+        return null;
+    }
+
+    private void removeDisc(State state) {
+        state.corona = remove(state.corona);
+        state.moon = remove(state.moon);
+        state.bloodMoon = remove(state.bloodMoon);
+    }
+
     private void precipitation(Player p, State s, Snapshot snap, Settings st) {
         boolean wet = snap.weather().precipitation() >= st.thresholds.rain();
-        boolean coldEnough = snap.temperature().total() <= st.thresholds.snowBelow();
+        boolean coldEnough = snap.conditions().contains(Conditions.SNOW);
         // The client draws snow or rain from the biome; where the biome would draw rain but our
         // temperature says snow, show snow particles instead of rain.
         boolean biomeRains = p.getLocation().getBlock().getTemperature() >= 0.15;
@@ -141,13 +275,24 @@ public final class PlayerWeather implements Listener {
         }
         int ticks = st.performance.playerInterval() * 2 + 60;
         for (Settings.Rule rule : st.effects.rules()) {
-            if (!snap.conditions().containsAll(rule.when())) continue;
-            if (rule.exposed() != null && rule.exposed() != snap.exposed()) continue;
+            if (!rule.matches(snap.conditions(), snap.exposed())) continue;
             for (EffectSpec e : rule.effects()) e.apply(p, ticks);
             if (rule.freezeTicks() > 0)
                 p.setFreezeTicks(Math.min(p.getMaxFreezeTicks() + 40, p.getFreezeTicks() + rule.freezeTicks()));
             if (rule.exhaustion() > 0) p.setExhaustion(p.getExhaustion() + rule.exhaustion());
         }
+        if (snap.exposed() && p.isOnGround() && p.isSprinting() && !p.isSneaking() && !p.isFlying()
+                && !p.isInsideVehicle() && !p.isInWater() && snap.conditions().contains(Conditions.SLIPPERY)) {
+            var v = p.getVelocity();
+            double speed = Math.hypot(v.getX(), v.getZ());
+            if (speed > 0.08 && speed < 0.38) {
+                double factor = Math.min(1.18, 0.38 / speed);
+                p.setVelocity(v.setX(v.getX() * factor).setZ(v.getZ() * factor));
+            }
+        }
+        if (snap.exposed() && p.isSprinting() && snap.date().season().key().equals("summer")
+                && snap.conditions().contains(Conditions.HEAT))
+            p.setExhaustion(p.getExhaustion() + 0.004f * st.performance.playerInterval());
         speed(p, s, snap, st.effects.windSpeed());
     }
 
@@ -177,13 +322,23 @@ public final class PlayerWeather implements Listener {
         s.speedModifier = 0;
     }
 
+    /** Wind ambience while exposed and windy; cut off as soon as either stops. */
     private void windSound(Player p, State s, Snapshot snap, Settings st) {
         var sound = st.windFx.sound();
-        if (sound == null || !snap.exposed() || snap.weather().windStrength() < st.windFx.soundMin()) return;
+        if (sound == null) return;
+        boolean pack = service.fx() != null && service.fx().hasPack(p);
+        if (!snap.exposed() || snap.weather().windStrength() < st.windFx.soundMin()) {
+            if (s.windSounding) sound.stop(p);
+            s.windSounding = false;
+            return;
+        }
         long now = System.currentTimeMillis();
         if (now - s.lastWindSound < Math.max(1000, sound.intervalMillis())) return;
         s.lastWindSound = now;
-        sound.play(p);
+        s.windSounding = true;
+        // From upwind, a few blocks off, so it has a direction.
+        Vec wind = snap.weather().wind().times(-6 / Math.max(0.01, snap.weather().windStrength()));
+        sound.play(p, p.getLocation().add(wind.x(), 2, wind.z()), pack);
     }
 
     private void hud(Player p, State s, WorldWeather w) {
@@ -204,9 +359,14 @@ public final class PlayerWeather implements Listener {
             p.resetPlayerWeather();
             s.raining = null;
         }
+        removeDisc(s);
         s.snowing = false;
         s.snapshot = null;
-        s.fog = FogChoice.NONE;
+        s.desired = s.stable = s.fog = FogChoice.NONE;
+        s.pending = null;
+        s.pendingTicks = 0;
+        s.sky = null;
+        if (service.fx() != null) service.fx().sky().clear(p);
         removeSpeed(p, s);
     }
 
@@ -214,37 +374,66 @@ public final class PlayerWeather implements Listener {
 
     public void particles() {
         Settings st = service.settings();
+        if (st.particleDensity <= 0) return;
         var random = ThreadLocalRandom.current();
+        Set<Location> cells = new HashSet<>();
         for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
             State s = states.get(p.getUniqueId());
             if (s == null || s.snapshot == null || p.getGameMode() == GameMode.SPECTATOR) continue;
             Location l = p.getLocation();
+            // A shared emitter for each occupied outdoor volume, regardless of group size.
+            Location cell = new Location(l.getWorld(), l.getBlockX() >> 5, l.getBlockY() >> 4, l.getBlockZ() >> 5);
+            if (s.fogOverride == null && s.snapshot.exposed() && !cells.add(cell)) continue;
             double x = l.getX(), y = l.getY(), z = l.getZ();
             if (s.fog.density() > 0.03 && st.fog.enabled()) {
+                // Real fog is drawn by the client (SkyFx); profiles may add accent particles (ash, sand).
                 Settings.FogProfile profile = st.fog.profiles().get(s.fog.profile());
-                if (profile != null) {
-                    int count = (int) Math.round(profile.count() * s.fog.density());
-                    // Bias the cloud ahead of where the player is looking so it reads as fog in view.
+                if (profile != null && profile.particle() != null) {
+                    int count = (int) Math.round(profile.count() * s.fog.density() * st.particleDensity);
                     Vec ahead = new Vec(-Math.sin(Math.toRadians(l.getYaw())), Math.cos(Math.toRadians(l.getYaw()))).times(profile.spread() * 0.4);
-                    if (count > 0) profile.particle().spawn(p, x + ahead.x(), y + 1, z + ahead.z(), count,
+                    if (count > 0 && s.fogOverride != null) profile.particle().spawn(p, x + ahead.x(), y + 1, z + ahead.z(), count,
                         profile.spread(), profile.height(), profile.spread(), 0);
+                    else if (count > 0) profile.particle().shared(l.getWorld(), st.performance.viewDistance(), x, y + 2, z,
+                        count, profile.spread(), profile.height(), profile.spread(), 0);
                 }
             }
             Snapshot snap = s.snapshot;
             if (s.snowing && snap.exposed()) {
-                int count = (int) Math.round(st.rain.snowCount() * Shapes.clamp01(snap.weather().precipitation() * 1.3));
-                st.rain.snow().spawn(p, x, y + 6, z, count, st.rain.snowSpread(), 3, st.rain.snowSpread(), 0);
+                int count = (int) Math.round(st.rain.snowCount() * st.particleDensity * Shapes.clamp01(snap.weather().precipitation() * 1.3));
+                double range = st.performance.viewDistance();
+                for (Player viewer : l.getWorld().getPlayers()) {
+                    State other = states.get(viewer.getUniqueId());
+                    if (other == null || other.snapshot == null || other.snapshot.aurora()
+                            || viewer.getLocation().distanceSquared(l) > range * range) continue;
+                    st.rain.snow().spawn(viewer, x, y + 6, z, count, st.rain.snowSpread(), 3, st.rain.snowSpread(), 0);
+                }
             }
             double strength = snap.weather().windStrength();
+            if (snap.exposed() && !snap.aurora()) {
+                boolean rain = snap.conditions().contains(Conditions.RAIN);
+                Particle accent = rain ? Particle.SPLASH : switch (snap.date().season().key()) {
+                    case "spring" -> Particle.CHERRY_LEAVES;
+                    case "summer" -> Particle.FIREFLY;
+                    case "autumn" -> Particle.PALE_OAK_LEAVES;
+                    case "winter" -> snap.felt() < 2 ? Particle.SNOWFLAKE : null;
+                    default -> null;
+                };
+                boolean foliage = accent == Particle.CHERRY_LEAVES || accent == Particle.PALE_OAK_LEAVES;
+                int count = (int)Math.round(st.particleDensity * (rain ? 14 * snap.weather().precipitation() : 1 + 3 * strength));
+                if (accent != null && count > 0 && (!foliage || inLeafBiome(l.getBlock(), st.windFx.leafBiomes()))
+                        && (accent != Particle.FIREFLY || snap.conditions().contains(Conditions.NIGHT)))
+                    accent.builder().location(l.getWorld(), x, y + (rain ? 0.1 : 2), z).receivers(40, true)
+                        .count(count).offset(5, rain ? 0.1 : 1.5, 5).speed(0.015).spawn();
+            }
             if (st.windFx.particles() && snap.exposed() && strength >= st.windFx.particleMin()) {
                 Vec dir = snap.weather().wind().times(1 / strength);
                 double speed = st.windFx.speed() * Math.min(1.6, strength);
-                for (int i = 0; i < st.windFx.count(); i++) {
-                    double px = x + random.nextDouble(-8, 8) - dir.x() * 6, pz = z + random.nextDouble(-8, 8) - dir.z() * 6;
-                    st.windFx.particle().spawn(p, px, y + random.nextDouble(0.2, 3.5), pz, 0, dir.x(), random.nextDouble(-0.05, 0.05), dir.z(), speed);
+                for (int i = 0; i < Math.round(st.windFx.count() * st.particleDensity * Math.min(1.6, strength + 0.35)); i++) {
+                    double px = x + random.nextDouble(-22, 22) - dir.x() * 6, pz = z + random.nextDouble(-22, 22) - dir.z() * 6;
+                    st.windFx.particle().shared(l.getWorld(), st.performance.viewDistance(), px, y + random.nextDouble(0.2, 3.5), pz, 0, dir.x(), random.nextDouble(-0.05, 0.05), dir.z(), speed);
                 }
                 if (st.windFx.leaves() && inLeafBiome(p.getLocation().getBlock(), st.windFx.leafBiomes()))
-                    st.windFx.leaf().spawn(p, x, y + 4, z, st.windFx.leafCount(), 6, 2, 6, 0);
+                    st.windFx.leaf().shared(l.getWorld(), st.performance.viewDistance(), x, y + 4, z, (int)Math.ceil(st.windFx.leafCount() * st.particleDensity), 14, 3, 14, 0);
             }
         }
     }
@@ -258,6 +447,7 @@ public final class PlayerWeather implements Listener {
     // Lifecycle
 
     public void clearAll() {
+        if (service.fx() != null) service.fx().sky().clearAll(org.bukkit.Bukkit.getOnlinePlayers());
         for (Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
             State s = states.get(p.getUniqueId());
             if (s != null) reset(p, s);
@@ -269,12 +459,16 @@ public final class PlayerWeather implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         State s = states.remove(event.getPlayer().getUniqueId());
-        if (s != null) removeSpeed(event.getPlayer(), s);
+        if (s != null) {
+            removeDisc(s);
+            removeSpeed(event.getPlayer(), s);
+        }
+        if (service.fx() != null) service.fx().sky().forget(event.getPlayer().getUniqueId());
     }
 
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
         State s = states.get(event.getPlayer().getUniqueId());
-        if (s != null && service.of(event.getPlayer().getWorld()) == null) reset(event.getPlayer(), s);
+        if (s != null) reset(event.getPlayer(), s);
     }
 }

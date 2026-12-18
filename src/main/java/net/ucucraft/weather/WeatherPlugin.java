@@ -7,6 +7,12 @@ import java.util.ArrayList;
 import java.util.List;
 import net.ucucraft.weather.api.WeatherApi;
 import net.ucucraft.weather.command.WeatherCommand;
+import net.ucucraft.weather.fx.Displays;
+import net.ucucraft.weather.fx.Fx;
+import net.ucucraft.weather.fx.FxTimeline;
+import net.ucucraft.weather.fx.PackBuilder;
+import net.ucucraft.weather.fx.PackHost;
+import net.ucucraft.weather.fx.SkyFx;
 import net.ucucraft.weather.player.GrowthListener;
 import net.ucucraft.weather.player.PlayerWeather;
 import net.ucucraft.weather.world.ClimateSource;
@@ -26,6 +32,12 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
     private WeatherService service;
     private PlayerWeather players;
     private GrowthListener growth;
+    private Fx fx;
+    private net.ucucraft.weather.world.ShoreIce ice;
+    private Runnable clearMap;
+    private WeatherCommand command;
+    private final Lang lang = new Lang(this);
+    private net.ucucraft.weather.player.SeasonLine seasonLine;
     private final List<BukkitTask> tasks = new ArrayList<>();
 
     @Override
@@ -36,30 +48,62 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         Settings settings = load();
         var climate = ClimateSource.create(getLogger(), settings.fallbackBelt);
         service = new WeatherService(settings, climate, new DataStore(new File(getDataFolder(), "data.yml"), getLogger()), getLogger());
+        fx = new Fx(this, new PackHost(getLogger()), new Displays(this), new SkyFx(WeatherBootstrap.loadedLayout()));
+        service.fx(fx);
+        configureFx(settings);
+        fx.pack().build(new File(getDataFolder(), "UcucraftWeather-Pack.zip").toPath(),
+            Math.clamp(settings.events.getInt("events.aurora.curtains.count", PackBuilder.AURORA_PANELS),
+                1, PackBuilder.MAX_AURORA_PANELS));
+        if (!fx.sky().active())
+            getLogger().warning("The fog and sky data pack is not loaded, so fog, eclipse, blood moon and aurora skies are off. "
+                + "Restart the server once (the plugin's bootstrap registers it before worlds load).");
         players = new PlayerWeather(service, new NamespacedKey(this, "wind"));
         growth = new GrowthListener(service);
         var pm = getServer().getPluginManager();
         pm.registerEvents(players, this);
+        pm.registerEvents(service.fluids(), this);
+        ice = new net.ucucraft.weather.world.ShoreIce(service);
+        pm.registerEvents(ice, this);
+        for (var world : getServer().getWorlds())
+            for (var chunk : world.getLoadedChunks()) {
+                service.fluids().resume(chunk);
+                ice.resume(chunk);
+            }
         pm.registerEvents(growth, this);
         pm.registerEvents(service.events(), this);
         pm.registerEvents(this, this);
-        var command = new WeatherCommand(this);
-        var cmd = getCommand("uweather");
-        if (cmd != null) {
-            cmd.setExecutor(command);
-            cmd.setTabCompleter(command);
-        }
+        pm.registerEvents(fx.pack(), this);
+        pm.registerEvents(fx.displays(), this);
+        seasonLine = new net.ucucraft.weather.player.SeasonLine(this);
+        command = new WeatherCommand(this);
+        registerCommand("climate", "Local weather, the season line and admin test commands.", List.of(), command);
         getServer().getServicesManager().register(WeatherApi.class, new ApiImpl(service), this, ServicePriority.Normal);
         if (pm.isPluginEnabled("PlaceholderAPI")) {
             new net.ucucraft.weather.integration.Placeholders(this).register();
-            getLogger().info("PlaceholderAPI placeholders registered (%ucweather_...%).");
+            getLogger().info("PlaceholderAPI placeholders registered (%climate_...%).");
         }
         service.loadWorlds();
+        // The server-side eclipse darkness; also resets a clock left dark by a crash.
+        if (WeatherBootstrap.loadedLayout() != null) service.events().clock(net.ucucraft.weather.fx.EventClock.find(getLogger()));
+        for (var w : service.worlds())
+            if (w.world.getFullTime() > FxTimeline.BASE - 50_000_000L)
+                getLogger().warning(w.world.getName() + " is close to the clock range used for per-player fog (full time "
+                    + w.world.getFullTime() + "); fog may show at the wrong times.");
         schedule();
+    }
+
+    private void configureFx(Settings settings) {
+        fx.pack().configure(getConfig().getConfigurationSection("resource-pack"));
+        fx.sky().configure(settings.fog.enabled(), settings.fog.sky());
+        var layout = fx.sky().layout();
+        if (layout != null && (!layout.fogKeys().equals(List.copyOf(settings.fog.profiles().keySet()))
+                || layout.levels() != settings.fog.levels()))
+            getLogger().warning("Fog profiles changed since startup; new or renamed profiles show after a restart.");
     }
 
     private Settings load() {
         reloadConfig();
+        lang.load(getConfig().getString("language", "en"));
         return new Settings(getConfig(), yaml("climate.yml"), yaml("events.yml"), getLogger());
     }
 
@@ -68,6 +112,7 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         var yaml = YamlConfiguration.loadConfiguration(new File(getDataFolder(), name));
         var bundled = getResource(name);
         if (bundled != null) yaml.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(bundled, StandardCharsets.UTF_8)));
+        yaml.options().copyDefaults(true);
         return yaml;
     }
 
@@ -76,30 +121,70 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         tasks.clear();
         Settings.Performance perf = service.settings().performance;
         var scheduler = getServer().getScheduler();
+        tasks.add(scheduler.runTaskTimer(this, ice::tick, 20, 20));
+        if (clearMap != null) clearMap.run();
+        clearMap = null;
+        if (getConfig().getBoolean("dynmap.enabled", true) && getServer().getPluginManager().isPluginEnabled("dynmap")) {
+            try {
+                var overlay = new net.ucucraft.weather.integration.DynmapOverlay(this);
+                clearMap = overlay::clear;
+                long interval = 20L * Math.clamp(getConfig().getInt("dynmap.refresh-seconds", 10), 3, 300);
+                tasks.add(scheduler.runTaskTimer(this, overlay, 20, interval));
+                if (getConfig().getBoolean("dynmap.field.enabled", true)) {
+                    var field = net.ucucraft.weather.integration.DynmapWeatherField.create(this,
+                        getServer().getPluginManager().getPlugin("dynmap"));
+                    if (field != null) tasks.add(scheduler.runTaskTimer(this, field, 40, 1));
+                }
+            } catch (LinkageError ex) {
+                getLogger().warning("Dynmap API unavailable: " + ex);
+            }
+        }
         tasks.add(scheduler.runTaskTimer(this, service::tickAtmosphere, perf.atmosphereInterval(), perf.atmosphereInterval()));
         tasks.add(scheduler.runTaskTimer(this, players::update, 5, perf.playerInterval()));
+        long hud = Math.clamp(getConfig().getLong("hud.interval", 20), 5, 40);
+        tasks.add(scheduler.runTaskTimer(this, seasonLine, 9, hud));
+        tasks.add(scheduler.runTaskTimer(this, players::updateSky, 6, 2));
         tasks.add(scheduler.runTaskTimer(this, players::particles, 7, perf.particleInterval()));
+        tasks.add(scheduler.runTaskTimer(this, service.fluids()::tick, 4, 5));
+        tasks.add(scheduler.runTaskTimer(this, service.fluids()::drainVents, 1, 1));
         tasks.add(scheduler.runTaskTimer(this, service.events()::tick, 3, net.ucucraft.weather.event.EventManager.TICK));
     }
 
     public void reload() {
-        service.reload(load());
+        Settings settings = load();
+        command.closeMenus();
+        service.reload(settings);
+        configureFx(settings);
         growth.clearCache();
         schedule();
     }
 
     @Override
     public void onDisable() {
+        if (command != null) command.closeMenus();
         tasks.forEach(BukkitTask::cancel);
+        if (clearMap != null) clearMap.run();
         if (service != null) {
             service.events().stopAll();
             service.data().saveIfDirty();
         }
         if (players != null) players.clearAll();
+        if (fx != null) {
+            fx.displays().removeAll();
+            fx.pack().stop();
+        }
     }
 
     public WeatherService service() {
         return service;
+    }
+
+    public Lang lang() {
+        return lang;
+    }
+
+    public net.ucucraft.weather.player.SeasonLine seasonLine() {
+        return seasonLine;
     }
 
     public PlayerWeather players() {
@@ -108,6 +193,11 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
 
     public GrowthListener growth() {
         return growth;
+    }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWorldUnload(org.bukkit.event.world.WorldUnloadEvent event) {
+        service.unload(event.getWorld());
     }
 
     @EventHandler

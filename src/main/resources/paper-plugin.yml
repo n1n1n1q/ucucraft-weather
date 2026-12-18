@@ -1,0 +1,39 @@
+name: UcucraftWeather
+main: net.ucucraft.weather.WeatherPlugin
+# Writes and registers the fog and sky data pack before the server loads data packs.
+bootstrapper: net.ucucraft.weather.WeatherBootstrap
+version: '${version}'
+api-version: '26.4'
+author: Ucucraft
+description: Regional seasons, moving weather systems, temperature, real fog and sky, wind and world events.
+
+dependencies:
+  server:
+    Countries:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    UcucraftNaturalResources:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    dynmap:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    UcucraftWorldEvents:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+      join-classpath: true
+
+permissions:
+  ucucraft.weather.use:
+    description: /climate, guide, info and hud.
+    default: true
+  ucucraft.weather.admin:
+    description: Every /climate admin and test command.
+    default: op

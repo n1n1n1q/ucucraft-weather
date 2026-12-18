@@ -23,19 +23,50 @@ import org.bukkit.potion.PotionEffectType;
 public final class Specs {
     private Specs() {}
 
-    /** A sound by key (vanilla or resource pack), with an optional repeat interval. */
-    public record SoundSpec(String key, float volume, float pitch, long intervalMillis) {
-        public void play(Player player, Location at) {
-            player.playSound(at, key, SoundCategory.WEATHER, volume, pitch);
+    /**
+     * A sound by key with an optional repeat interval. {@code key} may be one of the weather
+     * pack's events (ucucraft_weather:...); players without the pack hear {@code fallback}.
+     * Played from a source, it comes from that direction and fades out at {@code range} blocks,
+     * so it carries well past vanilla's 16-block reach.
+     */
+    public record SoundSpec(String key, String fallback, float volume, float pitch, long intervalMillis,
+                            SoundCategory category, double range) {
+        public void play(Player player, boolean pack) {
+            play(player, null, pack);
         }
 
-        public void play(Player player) {
-            play(player, player.getLocation());
+        public void play(Player player, Location source, boolean pack) {
+            String k = pack || fallback == null ? key : fallback;
+            if (!pack && fallback == null && net.ucucraft.weather.fx.Sounds.defines(key)) return;
+            Location ear = player.getLocation();
+            Location at = ear;
+            float vol = volume;
+            if (source != null && source.getWorld() == ear.getWorld()) {
+                double d = source.distance(ear);
+                if (d > range) return;
+                if (d <= 12) at = source;
+                else {
+                    at = ear.clone().add(source.toVector().subtract(ear.toVector()).normalize().multiply(8));
+                    vol *= (float) Math.max(0.15, 1 - d / range);
+                }
+            }
+            player.playSound(at, k, category, vol, pitch);
+        }
+
+        public void stop(Player player) {
+            player.stopSound(key, category);
+            if (fallback != null) player.stopSound(fallback, category);
         }
     }
 
     /** A particle with the data it needs, resolved from its data type. */
     public record ParticleSpec(Particle particle, Object data) {
+        public void shared(org.bukkit.World world, double range, double x, double y, double z, int count,
+                           double dx, double dy, double dz, double speed) {
+            particle.builder().location(world, x, y, z).receivers((int)Math.clamp(range, 16, 512), true)
+                .count(count).offset(dx, dy, dz).speed(speed).data(data).force(true).spawn();
+        }
+
         public void spawn(Player player, double x, double y, double z, int count, double dx, double dy, double dz,
                           double extra) {
             player.spawnParticle(particle, x, y, z, count, dx, dy, dz, extra, data, true);
@@ -59,8 +90,18 @@ public final class Specs {
         ConfigurationSection c = s.getConfigurationSection(path);
         String key = c.getString("key");
         if (key == null || key.isBlank()) return null;
+        String fallback = c.getString("fallback");
+        if (fallback != null && fallback.isBlank()) fallback = null;
         long interval = Durations.parse(c.getString("interval", "0"));
-        return new SoundSpec(key, (float) c.getDouble("volume", 1), (float) c.getDouble("pitch", 1), Math.max(0, interval));
+        SoundCategory category = SoundCategory.WEATHER;
+        String cat = c.getString("category");
+        if (cat != null) try {
+            category = SoundCategory.valueOf(cat.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            log.warning(path + ".category: unknown sound category " + cat);
+        }
+        return new SoundSpec(key, fallback, (float) c.getDouble("volume", 1), (float) c.getDouble("pitch", 1), Math.max(0, interval),
+            category, Math.max(16, c.getDouble("range", 256)));
     }
 
     public static ParticleSpec particle(ConfigurationSection c, String where, Logger log) {

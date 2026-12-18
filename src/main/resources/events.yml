@@ -6,9 +6,19 @@
 # The event is picked by weight × the season's multiplier (climate.yml) among events whose
 # conditions hold and whose cooldown has passed.
 #
-# Common keys: enabled, weight, duration [min, max], cooldown, announce (message, title,
-# subtitle; empty to skip), sounds (start / loop / end: key, volume, pitch; loop also interval).
-# Sound keys may name resource-pack sounds, such as ucucraft:weather.rumble.
+# Sky events (solar_eclipse, blood_moon, aurora) are separate: each gets one roll per eligible day
+# or night with its own chance. They take no event slot, don't delay other events, and only one
+# runs at a time.
+#
+# Common keys: enabled, weight, duration [min, max], cooldown, sounds (start / loop / end and
+# event-specific ones). What players read (the action bar line on entering, leaving a heat wave
+# or cold snap, being kept awake) is in lang/<language>.yml under events.<key>; an empty string
+# there skips it.
+#
+# Sounds: key, fallback, volume, pitch, interval (loops), category, range. key is usually one of
+# the weather pack's sounds (ucucraft_weather:...); players without the pack hear fallback (a
+# vanilla sound) instead. An event with a place plays its sounds from that direction, fading out
+# at range blocks (default 256), so they carry far past vanilla's 16 blocks.
 
 scheduler:
   enabled: true
@@ -17,99 +27,155 @@ scheduler:
   min-gap: 15m
   max-concurrent: 2
 
+# Optional under an event. Named schedules replace its weighted roll. Use /climate info for land IDs.
+# Each rule has its own saved clock and cooldown. Omitted lists match all.
+#    schedules:
+#      northern_fault:
+#        biomes: [minecraft:snowy_beach, minecraft:stony_shore]
+#        landmasses: [land_100_200]
+#        seasons: [autumn, winter]
+#        interval: 10m
+#        chance: 0.1
+#        cooldown: 2h
 events:
   solar_eclipse:
+    fog: {profile: storm, density: 0.36}
     enabled: true
-    weight: 1
-    duration: [3m, 5m]
-    cooldown: 6h
-    # Global, daytime only. The sky darkens for every player in the world.
-    darken: 20s
+    # A sky event, like the aurora: one roll per day at dawn (0–1800 ticks), outside the weighted
+    # pool. It lasts the whole day and ends at dusk; it takes no event slot and doesn't delay others.
+    # duration and weight are ignored.
+    daily-chance: 0.05
+    cooldown: 0s
+    # Global. The moon slides across the sun all morning, covers it around midday and leaves in the
+    # afternoon. totality: the share of the day the sun is fully hidden (0.25 = 2.5 minutes). The sky
+    # only darkens strongly near and during totality; the server darkens too, so monsters spawn and
+    # the undead stop burning, as at night.
+    totality: 0.25
     temperature: -4
-    announce: {message: "<gray>The sun is going dark…", title: "<dark_gray>Solar Eclipse", subtitle: "<gray>Monsters stir in the gloom"}
+    # Beds don't work while the sun is dark (set true to allow sleeping).
+    sleep: false
     sounds:
-      start: {key: minecraft:block.beacon.deactivate, volume: 1.0, pitch: 0.5}
-      loop: {key: minecraft:ambient.cave, volume: 0.6, pitch: 0.7, interval: 25s}
-      end: {key: minecraft:block.beacon.activate, volume: 0.8, pitch: 0.8}
-    # Hostile mobs appear near exposed players, protected from burning, and get stronger.
+      start: {key: "ucucraft_weather:eclipse.start", fallback: minecraft:block.beacon.deactivate, volume: 1.0, pitch: 1.0, category: ambient}
+      loop: {key: "ucucraft_weather:eclipse.ambient", fallback: minecraft:ambient.cave, volume: 0.8, pitch: 1.0, interval: 40s, category: ambient}
+      totality: {key: "ucucraft_weather:eclipse.totality", fallback: minecraft:block.end_portal.spawn, volume: 0.8, pitch: 1.0, category: ambient}
+      end: {key: "ucucraft_weather:eclipse.end", fallback: minecraft:block.beacon.activate, volume: 0.9, pitch: 1.0, category: ambient}
+    # While the sky is dark, extra hostile mobs come for players near the surface, protected from
+    # burning and stronger. sea-types spawn in open water next to ships and swimmers. cap: most of
+    # them alive within 48 blocks of a player.
     mobs:
       enabled: true
-      interval: 20s
+      interval: 15s
       per-player: 2
+      cap: 8
       distance: [16, 32]
       types: [ZOMBIE, SKELETON, SPIDER, HUSK, STRAY]
+      sea-types: [DROWNED]
       effects: [{type: strength, amplifier: 0}, {type: speed, amplifier: 0}, {type: fire_resistance, amplifier: 0}]
       # Effects also apply to hostile mobs spawning naturally during the eclipse.
       buff-natural: true
 
   volcanic_eruption:
+    fog: {profile: ash, density: 0.95}
     enabled: true
     weight: 1
     duration: [2m, 4m]
     cooldown: 4h
-    # Erupts at a registered volcano (/uw volcano add) with a player within radius × 2.
-    radius: 120
-    ash-radius: 400
+    # Volcanoes: these, plus any added in game with /climate volcano add (saved in data.yml).
+    # Optional lower-x, lower-y, lower-z select a lava block. upper-y is the last filled layer.
+    # The connected lake at lower-y determines the outline.
+    # Pyre is the active volcano of the Sundered Sea third_mega map (crater lava lake).
+    volcanoes:
+      - {world: world, x: 2632, z: 3229}
+    # A natural eruption needs a player within trigger-distance of a volcano.
+    trigger-distance: 600
+    shake-distance: 240
+    # Ash fog and darkened sky reach this far.
+    ash-radius: 600
     warning: 30s
     temperature: 5
     shake: true
+    plume-lightning-per-minute: 6
+    lava: {flow-length: 90, cool-after: 60s, steps-per-update: 3, streams: 12, damage-multiplier: 1.75}
     bombs:
-      per-second: 3
-      speed: [0.8, 1.6]
+      size: 2.6
+      explosion-power: 3
+      per-second: 0.6
+      speed: [1.2, 2.3]
       damage: 6
-      damage-radius: 3
-      # true: lava bombs set fire where they land. Blocks are never broken.
+      damage-radius: 5
+      # Also ignite the impact site.
       fire: false
-    announce: {message: "<red>The ground trembles. The volcano is waking!", title: "<red>Eruption", subtitle: "<gold>Ash falls across the land"}
     sounds:
-      start: {key: minecraft:entity.warden.heartbeat, volume: 1.5, pitch: 0.5}
-      loop: {key: minecraft:entity.generic.explode, volume: 1.2, pitch: 0.5, interval: 4s}
-      end: {key: minecraft:block.fire.extinguish, volume: 1.0, pitch: 0.6}
+      start: {key: "ucucraft_weather:eruption.rumble", fallback: minecraft:entity.warden.heartbeat, volume: 1.0, pitch: 1.0, range: 700}
+      rumble: {key: "ucucraft_weather:eruption.rumble", fallback: minecraft:entity.warden.heartbeat, volume: 1.0, pitch: 1.0, range: 700}
+      blast: {key: "ucucraft_weather:eruption.blast", fallback: minecraft:entity.generic.explode, volume: 1.0, pitch: 0.5, range: 900}
+      loop: {key: "ucucraft_weather:eruption.blast", fallback: minecraft:entity.generic.explode, volume: 0.8, pitch: 1.0, interval: 6s, range: 700}
+      lava: {key: "ucucraft_weather:eruption.lava", fallback: minecraft:block.lava.ambient, volume: 1.0, pitch: 1.0, range: 200}
+      bomb: {key: "ucucraft_weather:eruption.bomb", fallback: minecraft:entity.generic.explode, volume: 1.0, pitch: 1.0, range: 420}
+      end: {key: "ucucraft_weather:eruption.end", fallback: minecraft:block.fire.extinguish, volume: 1.0, pitch: 1.0, range: 400}
 
   tsunami:
+    fog: {profile: sea_mist, density: 0.6}
     enabled: true
     weight: 0.6
     duration: [40s, 60s]
     cooldown: 6h
-    # Hits a coast near a random player standing low by the sea.
+    # Hits a coast near a random player standing low by the sea (within height of sea level).
     warning: 20s
+    # Half the width of the wave front.
     radius: 120
-    max-height: 72
-    wave-speed: 25
-    knockback: 1.6
+    # Crest height above sea level out at sea; it falls as the wave runs inland.
+    height: 14
+    # How far past the target point the wave runs before it dies out.
+    run-up: 90
+    # Where the wave builds during the warning: this far out to sea.
+    start-distance: 110
+    wave-speed: 18
+    # Width of one wave segment (each is one display entity).
+    segment: 10
+    # Inland push per update while inside the wave.
+    push: 0.9
     damage: 4
     effects: [{type: slowness, amplifier: 1}]
-    announce: {message: "<aqua>The sea draws back from the shore…", title: "<dark_aqua>Tsunami", subtitle: "<aqua>Get to high ground!"}
     sounds:
-      start: {key: minecraft:ambient.underwater.enter, volume: 1.2, pitch: 0.5}
-      loop: {key: minecraft:item.trident.riptide_3, volume: 1.5, pitch: 0.5, interval: 2s}
-      end: {key: minecraft:ambient.underwater.exit, volume: 1.0, pitch: 0.7}
+      start: {key: "ucucraft_weather:tsunami.warning", fallback: minecraft:ambient.underwater.enter, volume: 1.0, pitch: 1.0, range: 400}
+      loop: {key: "ucucraft_weather:tsunami.warning", fallback: minecraft:block.bubble_column.whirlpool_ambient, volume: 1.0, pitch: 1.0, interval: 4s, range: 400}
+      roar: {key: "ucucraft_weather:tsunami.roar", fallback: minecraft:weather.rain, volume: 1.0, pitch: 0.6, range: 400}
+      crash: {key: "ucucraft_weather:tsunami.crash", fallback: minecraft:entity.player.splash.high_speed, volume: 1.0, pitch: 0.5, range: 300}
+      end: {key: "ucucraft_weather:tsunami.end", fallback: minecraft:ambient.underwater.exit, volume: 1.0, pitch: 1.0, range: 300}
 
   heat_wave:
     enabled: true
     weight: 1
     duration: [10m, 20m]
     cooldown: 2h
-    radius: 1500
+    # A local anomaly around one place, and only on ground of these belts: it stops at the radius
+    # and at a climate border. Inside, heat shimmer and drifting ash under open sky (particles 0–3).
+    radius: 900
     temperature: 9
     belts: [cool_temperate, temperate, warm_temperate, subtropical, tropical]
-    announce: {message: "<gold>A heat wave settles over the land.", title: "", subtitle: ""}
+    particles: 1
+    # A pale heat haze on the horizon.
+    fog: {profile: haze, density: 0.35}
     sounds:
-      start: {key: minecraft:block.fire.ambient, volume: 1.0, pitch: 0.6}
+      start: {key: "ucucraft_weather:heat_wave.start", fallback: minecraft:block.fire.ambient, volume: 1.0, pitch: 1.0, category: ambient}
 
   cold_snap:
     enabled: true
     weight: 1
     duration: [10m, 20m]
     cooldown: 2h
-    radius: 1500
+    # Local, like the heat wave. Inside, snowflakes and frosty breath under open sky.
+    radius: 900
     temperature: -12
     belts: [subarctic, boreal, cool_temperate, temperate, warm_temperate]
-    announce: {message: "<aqua>A bitter cold snap sweeps in.", title: "", subtitle: ""}
+    particles: 1
+    fog: {profile: snow_haze, density: 0.3}
     sounds:
-      start: {key: minecraft:block.powder_snow.step, volume: 1.0, pitch: 0.5}
+      start: {key: "ucucraft_weather:cold_snap.start", fallback: minecraft:block.powder_snow.step, volume: 1.0, pitch: 1.0, category: ambient}
 
   sandstorm:
+    fog: {profile: sand, density: 0.9}
     enabled: true
     weight: 1
     duration: [4m, 8m]
@@ -120,42 +186,112 @@ events:
     biomes: [minecraft:desert, minecraft:badlands, minecraft:eroded_badlands, minecraft:wooded_badlands]
     wind: 1.2
     effects: [{type: slowness, amplifier: 0}]
-    announce: {message: "<gold>A wall of sand rolls across the dunes.", title: "<gold>Sandstorm", subtitle: ""}
     sounds:
-      start: {key: minecraft:entity.husk.ambient, volume: 0.8, pitch: 0.5}
-      loop: {key: minecraft:item.elytra.flying, volume: 0.6, pitch: 0.8, interval: 6s}
+      start: {key: "ucucraft_weather:sandstorm.gust", fallback: minecraft:entity.husk.ambient, volume: 1.0, pitch: 0.6}
+      loop: {key: "ucucraft_weather:sandstorm.wind", fallback: minecraft:item.elytra.flying, volume: 0.9, pitch: 1.0, interval: 6s}
 
   aurora:
+    fog: {profile: haze, density: 0.1}
     enabled: true
-    weight: 1.5
-    duration: [6m, 10m]
-    cooldown: 90m
-    radius: 2000
+    # One independent roll per eligible night, outside the weighted event pool.
+    nightly-chance: 0.85
+    duration: [8m, 9m]
+    cooldown: 0s
     belts: [polar, subarctic, boreal]
-    # Night only. Ribbons of light high in the sky.
-    height: [30, 55]
-    colors: ["#5CFFB0", "#3FD0FF", "#B56CFF", "#7CFF6B"]
+    # Night only. Clear skies across the configured cold belts. With the pack, curtains of light arc
+    # across the northern sky. Distance is the nominal radius around a stationary anchor.
+    # Short client render distances scale the whole arc down proportionally.
+    height: [92, 146]
+    curtains: {count: 48, distance: 160, width: 68, height: 128}
+    # Translucent ribbon colours for players without the pack.
+    colors: ["#52F3B3", "#56D8D9", "#8894FF", "#C285FF"]
     effects: []
-    announce: {message: "<green>Lights dance across the northern sky.", title: "", subtitle: ""}
     sounds:
-      loop: {key: minecraft:block.amethyst_block.chime, volume: 0.6, pitch: 0.6, interval: 8s}
+      loop: {key: "ucucraft_weather:aurora.shimmer", fallback: minecraft:block.amethyst_block.chime, volume: 0.7, pitch: 1.0, interval: 9s, category: ambient}
+
+  blood_moon:
+    fog: {profile: blood, density: 0.22}
+    enabled: true
+    # A sky event: one roll per eligible night as night falls (12500–14500 ticks), outside the
+    # weighted pool. It lasts the whole night and ends at sunrise. The blood moon rolls before the
+    # aurora, and only one sky event runs at a time. duration and weight are ignored.
+    nightly-chance: 0.35
+    # Moon phases it can happen on (empty: every night). Real blood moons are full moons.
+    moon-phases: [full_moon]
+    cooldown: 0s
+    # Global. The moon turns red (the pack draws it), the night sky and moonlight follow, natural
+    # night spawns are buffed and extra monsters come for players. They spawn as natural mobs, so
+    # UCUCraft Mobs dresses them from its blood_moon pool. Beds don't work.
+    sleep: false
+    temperature: 0
+    sounds:
+      start: {key: "ucucraft_weather:blood_moon.start", fallback: minecraft:event.raid.horn, volume: 0.9, pitch: 0.8, category: hostile}
+      loop: {key: "ucucraft_weather:blood_moon.ambient", fallback: minecraft:ambient.crimson_forest.mood, volume: 0.8, pitch: 0.7, interval: 45s, category: ambient}
+      end: {key: "ucucraft_weather:blood_moon.end", fallback: minecraft:block.respawn_anchor.deplete, volume: 0.8, pitch: 0.8, category: ambient}
+    mobs:
+      enabled: true
+      interval: 20s
+      per-player: 3
+      cap: 12
+      distance: [18, 36]
+      types: [ZOMBIE, SKELETON, SPIDER, CREEPER, ZOMBIE_VILLAGER, WITCH]
+      sea-types: [DROWNED]
+      effects: [{type: strength, amplifier: 0}, {type: speed, amplifier: 0}]
+      buff-natural: true
 
   meteor_shower:
+    fog: {profile: mist, density: 0.16}
     enabled: true
     weight: 1
     duration: [5m, 8m]
     cooldown: 3h
-    # Global, night only. Streaks across the sky; now and then one lands near a player.
-    streaks-per-second: 2
+    # Global, night only: it starts between 13000 and 20000 ticks, is cut short at dawn and thins
+    # out toward it. Glowing meteors cross every player's sky; now and then one lands near a player.
+    streaks-per-second: 1.5
+    # Size of the sky meteors in blocks (each varies by ±30%).
+    streak-size: 2.0
     impacts:
-      chance-per-minute: 0.15
-      distance: [20, 60]
+      chance-per-minute: 0.3
+      distance: [36, 96]
+      size: 4.5
+      explosion-power: 4
+      # A rare great meteor: half again as big, a stronger blast that sets the crater alight.
+      big-chance: 0.15
+      big-explosion-power: 6
       damage: 0
+      # A meteorite of real blocks in the crater: the core in a lump of rock. Only where the blast
+      # carved the ground (not on protected land). false: a smouldering lump for a minute instead.
+      meteorite:
+        enabled: true
+        core: MAGMA_BLOCK
+        rock:
+          - {material: BLACKSTONE, weight: 5}
+          - {material: BASALT, weight: 3}
+          - {material: MAGMA_BLOCK, weight: 2}
+          - {material: GILDED_BLACKSTONE, weight: 0.5}
       loot:
         - {material: IRON_NUGGET, amount: [3, 9], weight: 6}
         - {material: GOLD_NUGGET, amount: [2, 6], weight: 3}
         - {material: AMETHYST_SHARD, amount: [1, 3], weight: 2}
         - {material: NETHERITE_SCRAP, amount: 1, weight: 0.2}
-    announce: {message: "<yellow>Shooting stars streak across the night sky.", title: "", subtitle: ""}
     sounds:
-      loop: {key: minecraft:entity.firework_rocket.launch, volume: 0.4, pitch: 0.6, interval: 5s}
+      loop: {key: "ucucraft_weather:meteor.ambient", fallback: minecraft:ambient.soul_sand_valley.mood, volume: 0.5, pitch: 1.0, interval: 7s, category: ambient}
+      whoosh: {key: "ucucraft_weather:meteor.whoosh", fallback: minecraft:entity.breeze.shoot, volume: 0.7, pitch: 1.0, range: 480, category: ambient}
+      boom: {key: "ucucraft_weather:meteor.boom", fallback: minecraft:entity.firework_rocket.large_blast_far, volume: 1.0, pitch: 0.5, range: 560}
+      impact: {key: "ucucraft_weather:meteor.impact", fallback: minecraft:entity.generic.explode, volume: 1.0, pitch: 1.0, range: 640}
+
+  earthquake:
+    fog: {profile: haze, density: 0.42}
+    enabled: true
+    weight: 0.7
+    duration: [25s, 50s]
+    cooldown: 3h
+    radius: 240
+    warning: 3s
+    wave-speed: 48
+    aftershock-interval: 5s
+    damage: 4
+    impulse: 0.32
+    sounds:
+      start: {key: "ucucraft_weather:eruption.rumble", fallback: minecraft:entity.warden.heartbeat, volume: 1, pitch: 0.75, range: 320}
+      loop: {key: "ucucraft_weather:eruption.rumble", fallback: minecraft:block.basalt.break, volume: 0.85, pitch: 0.65, range: 320, interval: 4s}
