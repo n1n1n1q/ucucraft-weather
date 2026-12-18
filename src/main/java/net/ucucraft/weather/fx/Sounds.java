@@ -76,6 +76,8 @@ public final class Sounds {
 
         event("sandstorm.wind", numbered("ambient/nether/soulsand_valley/wind", 1, 4, 1, 0.9));
         event("sandstorm.gust", numbered("block/sand/sand", 1, 6, 0.7, 0.6));
+        event("tornado.roar", new Layer("ambient/nether/soulsand_valley/wind1", 1, 0.55), new Layer("ambient/nether/soulsand_valley/wind3", 1, 0.5), new Layer("ambient/weather/rain1", 0.8, 0.5));
+        event("tornado.start", numbered("ambient/weather/thunder", 1, 3, 1, 0.7));
         event("heat_wave.start", new Layer("fire/fire", 1, 0.6));
         event("cold_snap.start", new Layer("ambient/nether/soulsand_valley/wind1", 1, 1.2));
     }

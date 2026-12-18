@@ -825,6 +825,32 @@ componentconstructors['ucucraftweather'] = function(dynmap, configuration) {
 			ctx.stroke();
 		},
 
+		// A tight dark spiral that turns fast, with a debris ring at the edge of its reach.
+		tornado: function(ctx, e, t) {
+			var k = clamp(e.strength, 0, 1), reach = e.reach || 16;
+			var R = Math.max(reach * 2.5, px(14));
+			glow(ctx, e.x, e.z, R * 1.4, '70,76,86', 0.45 * k);
+			ctx.lineCap = 'round';
+			for (var arm = 0; arm < 3; arm++) {
+				ctx.strokeStyle = 'rgba(40,44,52,' + 0.85 * k + ')';
+				ctx.lineWidth = px(2.2);
+				ctx.beginPath();
+				for (var i = 0; i <= 24; i++) {
+					var f = i / 24, a = t * 4 + arm * Math.PI * 2 / 3 + f * 5.2, r = R * (0.08 + 0.92 * f);
+					var x = e.x + Math.cos(a) * r, z = e.z + Math.sin(a) * r;
+					if (i === 0) ctx.moveTo(x, z); else ctx.lineTo(x, z);
+				}
+				ctx.stroke();
+			}
+			ctx.fillStyle = 'rgba(150,120,90,' + 0.6 * k + ')';
+			for (var d = 0; d < 18; d++) {
+				var b = t * 3 + d * 0.35, rr = reach * (0.8 + 0.3 * Math.sin(d * 7.1 + t));
+				ctx.beginPath();
+				ctx.arc(e.x + Math.cos(b) * rr, e.z + Math.sin(b) * rr, px(1.3), 0, Math.PI * 2);
+				ctx.fill();
+			}
+		},
+
 		// Curtains seen from above: a bright green lower edge that fades poleward into violet, broken into
 		// north-south rays that shimmer and slide along the ribbon. Two ribbons per belt fold over each other.
 		aurora: function(ctx, e, t) {

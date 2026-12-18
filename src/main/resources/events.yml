@@ -190,6 +190,38 @@ events:
       start: {key: "ucucraft_weather:sandstorm.gust", fallback: minecraft:entity.husk.ambient, volume: 1.0, pitch: 0.6}
       loop: {key: "ucucraft_weather:sandstorm.wind", fallback: minecraft:item.elytra.flying, volume: 0.9, pitch: 1.0, interval: 6s}
 
+  tornado:
+    enabled: true
+    weight: 1
+    duration: [3m, 6m]
+    cooldown: 2h
+    # Drops out of a thunderstorm or cyclone at least this strong (0..1), over land in these belts,
+    # and travels with the wind at speed blocks per second, wandering up to wander degrees.
+    belts: [temperate, warm_temperate, subtropical]
+    min-storm: 0.5
+    speed: 4
+    wander: 25
+    # Players within radius hear it and get the announcement. core is the funnel at the ground;
+    # reach is how far it pulls exposed entities in. Anything under a roof is left alone, and
+    # sneaking players are pulled 60% less. damage is per second in the core.
+    radius: 160
+    core: 5
+    reach: 16
+    height: 64
+    lift: 0.9
+    damage: 2
+    particles: 1
+    # Loose blocks it tears up and throws as falling blocks. Never inside a Countries claim.
+    blocks:
+      enabled: true
+      per-second: 6
+      max-falling: 40
+      lift: ["#leaves", "#small_flowers", "#saplings", short_grass, tall_grass, fern, large_fern, dead_bush, snow, sweet_berry_bush, hay_block]
+    fog: {profile: storm, density: 0.45}
+    sounds:
+      start: {key: "ucucraft_weather:tornado.start", fallback: minecraft:entity.lightning_bolt.thunder, volume: 1.0, pitch: 0.7, range: 320}
+      loop: {key: "ucucraft_weather:tornado.roar", fallback: minecraft:item.elytra.flying, volume: 1.0, pitch: 0.55, interval: 4s, range: 160}
+
   aurora:
     fog: {profile: haze, density: 0.1}
     enabled: true

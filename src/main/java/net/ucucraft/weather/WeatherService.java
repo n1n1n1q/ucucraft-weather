@@ -150,6 +150,8 @@ public final class WeatherService {
 
     void checkSeason(WorldWeather w, Calendar.Date date) {
         if (w.seasonIndex == date.seasonIndex()) return;
+        // Grass and leaf colours are one pack for the whole server: the first weather world's season.
+        if (fx != null && !worlds.isEmpty() && worlds.values().iterator().next() == w) fx.pack().season(date.season().key());
         String from = w.seasonIndex < 0 ? date.season().key() : settings.calendar.seasons().get(w.seasonIndex).key();
         w.seasonIndex = date.seasonIndex();
         Bukkit.getPluginManager().callEvent(new SeasonChangeEvent(w.world, from, date.season().key()));

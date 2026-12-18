@@ -183,6 +183,10 @@ resource-pack:
   url: ""
   # true when every client already has these assets (merged into another pack you send).
   assume-loaded: false
+  # Grass, leaves and leaf litter change colour with the season: fresh in spring, deep in summer,
+  # orange and red in autumn, dull in winter. Hot biomes keep their colours. Sent as a small second
+  # pack, resent at each season change (players see a short reload). Needs the built-in host.
+  season-colors: true
   host:
     enabled: true
     port: 8102

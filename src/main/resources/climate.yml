@@ -10,25 +10,25 @@ seasons:
     days: 8
     fog: 1.2
     systems: {shower: 1.3, front: 1.1, thunderstorm: 0.8, cyclone: 0.3, fog_bank: 1.3}
-    events: {heat_wave: 0.4, cold_snap: 0.5, aurora: 0.8, meteor_shower: 0.8, sandstorm: 1.0}
+    events: {tornado: 1.6, heat_wave: 0.4, cold_snap: 0.5, aurora: 0.8, meteor_shower: 0.8, sandstorm: 1.0}
   - key: summer
     name: Summer
     days: 8
     fog: 0.7
     systems: {shower: 0.9, front: 0.7, thunderstorm: 1.6, cyclone: 1.2, fog_bank: 0.6}
-    events: {heat_wave: 3.0, cold_snap: 0.0, aurora: 0.3, meteor_shower: 1.5, sandstorm: 1.6}
+    events: {tornado: 1.3, heat_wave: 3.0, cold_snap: 0.0, aurora: 0.3, meteor_shower: 1.5, sandstorm: 1.6}
   - key: autumn
     name: Autumn
     days: 8
     fog: 1.3
     systems: {shower: 1.1, front: 1.4, thunderstorm: 0.7, cyclone: 1.4, fog_bank: 1.4}
-    events: {heat_wave: 0.4, cold_snap: 1.0, aurora: 1.5, meteor_shower: 1.2, sandstorm: 1.0}
+    events: {tornado: 0.5, heat_wave: 0.4, cold_snap: 1.0, aurora: 1.5, meteor_shower: 1.2, sandstorm: 1.0}
   - key: winter
     name: Winter
     days: 8
     fog: 1.1
     systems: {shower: 0.8, front: 1.3, thunderstorm: 0.2, cyclone: 0.1, fog_bank: 1.0}
-    events: {heat_wave: 0.0, cold_snap: 3.0, aurora: 2.0, meteor_shower: 0.8, sandstorm: 0.5}
+    events: {tornado: 0.0, heat_wave: 0.0, cold_snap: 3.0, aurora: 2.0, meteor_shower: 0.8, sandstorm: 0.5}
 
 # Climate belts (from the Sundered Sea worldgen, cold north to hot south).
 #   mean: annual mean °C   seasonal: ± summer/winter   daily: ± day/night

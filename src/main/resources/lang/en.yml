@@ -124,6 +124,8 @@ events:
   cold_snap:
     announce: "<aqua>A bitter cold snap sweeps in."
     leave: "<gray>You leave the cold snap behind."
+  tornado:
+    announce: "<dark_gray>A funnel drops from the storm clouds. Get under a roof!"
   sandstorm:
     announce: "<gold>A wall of sand rolls across the dunes."
   aurora:
@@ -182,6 +184,7 @@ names:
     tsunami: "Tsunami"
     heat_wave: "Heat wave"
     cold_snap: "Cold snap"
+    tornado: "Tornado"
     sandstorm: "Sandstorm"
     aurora: "Aurora"
     blood_moon: "Blood moon"

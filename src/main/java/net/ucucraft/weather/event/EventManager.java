@@ -66,6 +66,7 @@ public final class EventManager implements Listener {
                 case "tsunami" -> new Tsunami.Type(key, c, log);
                 case "heat_wave", "cold_snap" -> new TemperatureAnomaly.Type(key, c, log);
                 case "sandstorm" -> new Sandstorm.Type(key, c, log);
+                case "tornado" -> new net.ucucraft.weather.events.Tornado.Type(key, c, log);
                 case "aurora" -> new Aurora.Type(key, c, log);
                 case "blood_moon" -> new BloodMoon.Type(key, c, log);
                 case "meteor_shower" -> new MeteorShower.Type(key, c, log);

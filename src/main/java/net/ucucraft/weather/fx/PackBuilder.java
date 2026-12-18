@@ -107,6 +107,34 @@ public final class PackBuilder {
         return zip(AURORA_PANELS);
     }
 
+    /** The small pack that repaints grass, leaves and leaf litter for one season. Null when it has no maps. */
+    static byte[] seasonZip(String season) throws IOException {
+        var out = new LinkedHashMap<String, byte[]>();
+        JsonObject meta = new JsonObject(), pack = new JsonObject();
+        pack.addProperty("description", "UCUCraft Weather: " + season + " colours");
+        pack.addProperty("min_format", RESOURCE_FORMAT);
+        pack.addProperty("max_format", 999);
+        meta.add("pack", pack);
+        json(out, "pack.mcmeta", meta);
+        for (String map : new String[]{"grass", "foliage", "dry_foliage"}) {
+            try (var in = PackBuilder.class.getResourceAsStream("/seasons/" + season + "/" + map + ".png")) {
+                if (in != null) out.put("assets/minecraft/textures/colormap/" + map + ".png", in.readAllBytes());
+            }
+        }
+        if (out.size() == 1) return null;
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            for (var e : out.entrySet()) {
+                var entry = new ZipEntry(e.getKey());
+                entry.setTime(0);
+                zip.putNextEntry(entry);
+                zip.write(e.getValue());
+                zip.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
     static byte[] zip(int curtains) throws IOException {
         var bytes = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(bytes)) {

@@ -124,6 +124,8 @@ events:
   cold_snap:
     announce: "<aqua>Налітає лютий холод."
     leave: "<gray>Ви залишили холод позаду."
+  tornado:
+    announce: "<dark_gray>Із грозових хмар опускається вирва. Сховайтеся під дах!"
   sandstorm:
     announce: "<gold>Над дюнами котиться стіна піску."
   aurora:
@@ -182,6 +184,7 @@ names:
     tsunami: "Цунамі"
     heat_wave: "Спека"
     cold_snap: "Похолодання"
+    tornado: "Торнадо"
     sandstorm: "Піщана буря"
     aurora: "Полярне сяйво"
     blood_moon: "Кривавий місяць"
