@@ -1,0 +1,67 @@
+# Testing and known bugs
+
+This file feeds the repo's GitHub issues. Each `###` entry under **Known bugs** becomes a Bug issue, and each one under **To test** a Testing issue. After adding entries, run `python3 scripts/sync_issues.py <path to this checkout>` from [ucucraft/.github](https://github.com/ucucraft/.github). It opens the missing issues and writes their numbers after the headings. When an issue is closed, remove its entry.
+
+## Known bugs
+
+### Fog fights other plugins that set player time · #2
+
+Fog is drawn with the player clock. Another plugin that sets a player's time would fight it, and worlds past about 1.5 billion ticks of full time are not supported (the plugin warns near it).
+
+- Check whether any plugin on the live server sets player time. If one does, decide which wins.
+
+## To test
+
+Every section below is a part of [docs/TEST_PROTOCOL.md](docs/TEST_PROTOCOL.md). Tick its rows in the issue.
+
+### Weather screens with Countries · #3
+
+**Kind:** Needs testing · **Environment:** scratch Paper 26.4 server with matching Countries and Weather builds, real client
+
+- [ ] Protocol section "Weather screens": the overlay, the events card, the four-day outlook, the guide, switching with `/country`, the Paper dialog fallback with and without Countries
+
+### Calendar, temperature, rain, systems, wind and fog · #4
+
+**Kind:** Needs testing · **Environment:** scratch server on the Sundered Sea world with Natural Resources (map cases), real client
+
+- [ ] Sections 0 to 6: setup, calendar and seasons, temperature, local rain and snow, weather systems and movement, wind, fog
+
+### Lightning, buffs and plant growth · #5
+
+**Kind:** Needs testing
+
+- [ ] Sections 7 to 9: lightning, buffs and debuffs, temperature and plant growth (greenhouses included)
+
+### Weather events and season items · #6
+
+**Kind:** Needs testing · **Environment:** as above, with UcucraftItems
+
+- [ ] Section 10: every event, including meteor showers, eruptions, tsunamis and sandstorms
+- [ ] Section 10b: season and weather items and their effects
+
+### Disasters on the real coast · #7
+
+**Kind:** Needs testing · **Environment:** scratch server on the Sundered Sea world
+
+Validated on 2026-12-14 only in a flat test area.
+
+- [ ] "Regional weather and disaster checks": a tsunami on the authored coast drains, eruption runoff cools, craters stay
+- [ ] Seasonal shore ice forms and melts on the authored coast
+- [ ] Cleanup resumes after a chunk unloads mid-event and after a restart
+
+### Dynmap layers in the browser · #8
+
+**Kind:** Needs testing · **Environment:** scratch server with real Dynmap and WorldEvents
+
+Only a stand-in for the Dynmap API was used.
+
+- [ ] Section 14: the three layers show in the web map, move with weather systems and disappear when stale
+- [ ] A running Blight shows as a rectangle from WorldEvents
+
+### Integrations, performance, persistence and multiplayer · #9
+
+**Kind:** Needs testing · **Environment:** scratch server with the other UCUCraft plugins, several clients
+
+- [ ] Sections 11 to 13: integrations, performance, persistence and reload
+- [ ] Several players in different regions see their own weather; damage balance from cold and heat feels fair
+- [ ] Particles look right on low and high graphics settings

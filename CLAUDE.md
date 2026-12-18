@@ -12,3 +12,5 @@ Paper plugin (Paper 26.4, Java 25) for regional seasons, moving weather systems,
 - Build and test with `sh gradlew build`. Gradle 9.6.1 runs on JDK 25. The Minecraft launcher's `java-runtime-epsilon` is a full JDK 25 if no other is installed.
 
 [Plugin conventions](https://github.com/ucucraft/ucucraft-map/blob/main/CONVENTIONS.md) · [Workspace map](https://github.com/ucucraft/ucucraft-map/blob/main/WORKSPACE_MAP.md)
+
+- Known bugs and what is still to test live in [TESTING.md](TESTING.md), one GitHub issue per entry. Add an entry when you find a bug or leave something untested, then run `scripts/sync_issues.py` from ucucraft/.github to open its issue.
