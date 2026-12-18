@@ -98,25 +98,4 @@ class SeasonShaderTest {
         assertEquals(48_500, FxTimeline.seasonTicks(FxTimeline.SEASON_NONE));
         assertTrue(files.get("data/minecraft/tags/timeline/in_overworld.json").contains("ucucraft_weather:fx_season"));
     }
-
-    @Test void moddedClientsGetTheColourPackThatSwitchesTheShaderOff() throws Exception {
-        var brands = List.of("fabric", "quilt", "forge", "neoforge");
-        assertTrue(PackHost.wantsColourPack("modded", brands, "fabric"));
-        assertTrue(PackHost.wantsColourPack("modded", brands, "NeoForge"));
-        assertFalse(PackHost.wantsColourPack("modded", brands, "vanilla"));
-        assertFalse(PackHost.wantsColourPack("modded", brands, null));
-        assertTrue(PackHost.wantsColourPack("everyone", brands, "vanilla"));
-        assertFalse(PackHost.wantsColourPack("nobody", brands, "fabric"));
-
-        var files = new HashMap<String, byte[]>();
-        try (var in = new ZipInputStream(new ByteArrayInputStream(PackBuilder.seasonZip("autumn")))) {
-            for (var e = in.getNextEntry(); e != null; e = in.getNextEntry()) files.put(e.getName(), in.readAllBytes());
-        }
-        for (String map : new String[]{"grass", "foliage", "dry_foliage"})
-            assertTrue(files.containsKey("assets/minecraft/textures/colormap/" + map + ".png"), map);
-        String include = new String(files.get(PackBuilder.SHADER_OVERLAY + "/assets/ucucraft_weather/shaders/include/seasons.glsl"), StandardCharsets.UTF_8);
-        assertTrue(include.contains("return c;"));
-        assertNotEquals(PackHost.sha1(PackBuilder.seasonZip("autumn")), PackHost.sha1(PackBuilder.seasonZip("winter")));
-        assertNull(PackBuilder.seasonZip("monsoon"));
-    }
 }

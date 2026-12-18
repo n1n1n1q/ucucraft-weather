@@ -13,7 +13,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -43,9 +42,6 @@ import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 public final class PackHost implements Listener {
     public static final UUID PACK_ID = UUID.nameUUIDFromBytes("ucucraft-weather:resource-pack".getBytes(StandardCharsets.UTF_8));
 
-    /** The season colour pack for clients that ignore vanilla shaders, resent at each season change. */
-    public static final UUID SEASON_ID = UUID.nameUUIDFromBytes("ucucraft-weather:season-colours".getBytes(StandardCharsets.UTF_8));
-
     private final Logger log;
     private final Set<UUID> loaded = ConcurrentHashMap.newKeySet();
     private HttpServer server;
@@ -56,12 +52,6 @@ public final class PackHost implements Listener {
     private boolean enabled, sendOnJoin, required, assumeLoaded, host, seasonColours;
     private int port;
     private double seasonFadeDays = 2;
-    private String seasonPack = "nobody";
-    private List<String> moddedBrands = List.of("fabric", "quilt", "forge", "neoforge");
-    private final Set<UUID> colourPack = ConcurrentHashMap.newKeySet();
-    private volatile byte[] seasonBytes;
-    private volatile String seasonSha1;
-    private String season;
     private String publicAddress = "", url = "";
     private Component prompt = Component.empty();
 
@@ -77,10 +67,6 @@ public final class PackHost implements Listener {
         url = s == null ? "" : Objects.requireNonNullElse(s.getString("url"), "").trim();
         seasonColours = s == null || s.getBoolean("season-colors", true);
         seasonFadeDays = s == null ? 2 : Math.max(0, s.getDouble("season-fade-days", 2));
-        seasonPack = s == null ? "nobody" : Objects.requireNonNullElse(s.getString("season-pack"), "nobody").toLowerCase(Locale.ROOT);
-        if (s != null && s.isList("modded-brands"))
-            moddedBrands = s.getStringList("modded-brands").stream().map(b -> b.toLowerCase(Locale.ROOT)).toList();
-        for (Player p : Bukkit.getOnlinePlayers()) updateColourPack(p);
         host = enabled && url.isEmpty() && (s == null || s.getBoolean("host.enabled", true));
         port = s == null ? 8102 : s.getInt("host.port", 8102);
         String bind = s == null ? "0.0.0.0" : s.getString("host.bind", "0.0.0.0");
@@ -142,67 +128,6 @@ public final class PackHost implements Listener {
         return seasonFadeDays;
     }
 
-    /**
-     * The season for the colour pack (spring, summer, autumn, winter). Builds it when the season
-     * changes and sends it to everyone who gets it.
-     */
-    public void season(String key) {
-        if (key == null || key.equals(season)) return;
-        season = key;
-        try {
-            byte[] data = PackBuilder.seasonZip(key);
-            seasonBytes = data;
-            seasonSha1 = data == null ? null : sha1(data);
-        } catch (IOException | RuntimeException e) {
-            log.log(Level.WARNING, "Could not build the " + key + " colour pack", e);
-            seasonBytes = null;
-            seasonSha1 = null;
-        }
-        for (UUID id : colourPack) {
-            Player p = Bukkit.getPlayer(id);
-            if (p != null) sendColourPack(p);
-        }
-    }
-
-    /**
-     * Whether a player gets the colour pack: with {@code season-pack: modded}, clients whose brand
-     * names a mod loader, as Sodium and Iris, which ignore the season shaders, need one; with
-     * {@code everyone} or {@code nobody}, all or none.
-     */
-    boolean wantsColourPack(String brand) {
-        return seasonColours && wantsColourPack(seasonPack, moddedBrands, brand);
-    }
-
-    static boolean wantsColourPack(String seasonPack, List<String> moddedBrands, String brand) {
-        return switch (seasonPack) {
-            case "everyone" -> true;
-            case "nobody" -> false;
-            default -> {
-                String b = brand == null ? "" : brand.toLowerCase(Locale.ROOT);
-                yield moddedBrands.stream().anyMatch(b::contains);
-            }
-        };
-    }
-
-    private void updateColourPack(Player p) {
-        if (wantsColourPack(p.getClientBrandName())) {
-            if (colourPack.add(p.getUniqueId())) sendColourPack(p);
-        } else if (colourPack.remove(p.getUniqueId())) {
-            p.removeResourcePacks(SEASON_ID);
-        }
-    }
-
-    private void sendColourPack(Player player) {
-        String hash = seasonSha1;
-        if (!enabled || hash == null || !url.isEmpty() || server == null) return;
-        String hostName = publicAddress.isEmpty() ? connectHost(player) : publicAddress;
-        if (hostName == null) return;
-        URI uri = URI.create("http://" + hostName + ":" + port + "/" + hash + ".zip");
-        player.sendResourcePacks(ResourcePackRequest.resourcePackRequest()
-            .packs(ResourcePackInfo.resourcePackInfo(SEASON_ID, uri, hash))
-            .required(false).prompt(prompt).replace(false).build());
-    }
-
     /** Whether a player has the pack applied (or an admin says every client has it). */
     public boolean has(Player p) {
         return assumeLoaded || loaded.contains(p.getUniqueId());
@@ -215,18 +140,12 @@ public final class PackHost implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         loaded.remove(event.getPlayer().getUniqueId());
-        colourPack.remove(event.getPlayer().getUniqueId());
-        if (sendOnJoin) {
-            send(event.getPlayer());
-            // After the main pack, so it lies on top of it and its include switches the shader off.
-            updateColourPack(event.getPlayer());
-        }
+        if (sendOnJoin) send(event.getPlayer());
     }
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         loaded.remove(event.getPlayer().getUniqueId());
-        colourPack.remove(event.getPlayer().getUniqueId());
     }
 
     @EventHandler
@@ -272,8 +191,7 @@ public final class PackHost implements Listener {
 
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
-            String colours = seasonSha1;
-            byte[] data = colours != null && exchange.getRequestURI().getPath().endsWith("/" + colours + ".zip") ? seasonBytes : bytes;
+            byte[] data = bytes;
             String method = exchange.getRequestMethod();
             if (data == null || !(method.equals("GET") || method.equals("HEAD")) || !exchange.getRequestURI().getPath().endsWith(".zip")) {
                 exchange.sendResponseHeaders(404, -1);
