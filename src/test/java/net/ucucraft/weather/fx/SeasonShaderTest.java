@@ -40,6 +40,10 @@ class SeasonShaderTest {
         assertTrue(new String(files.get(dir + "minecraft/shaders/core/lightmap.fsh"), StandardCharsets.UTF_8).contains("seasonCode"));
         assertTrue(new String(files.get(dir + "ucucraft_weather/shaders/include/seasons.glsl"), StandardCharsets.UTF_8).contains("season_tint"));
         assertFalse(files.keySet().stream().anyMatch(f -> f.contains("colormap")), "no colour maps: the shader repaints");
+        String sodium = new String(files.get(dir + "sodium/shaders/blocks/block_layer_opaque.fsh"), StandardCharsets.UTF_8);
+        assertTrue(sodium.contains("season_tint_shaded") && sodium.contains("polyformproject.org"));
+        assertTrue(new String(files.get(dir + "sodium/shaders/blocks/block_layer_opaque.vsh"), StandardCharsets.UTF_8).contains("season_code(u_LightTex)"));
+        assertEquals("terrain.vsh", meta.getAsJsonObject("sodium").getAsJsonArray("ignored_shaders").get(0).getAsString());
     }
 
     @Test void codesFollowTheSeasonAndFadeOverItsLastDays() {

@@ -50,8 +50,14 @@ public final class PackBuilder {
     /** Overlay folder of the season shaders, used by clients on {@link #RESOURCE_FORMAT} only. */
     public static final String SHADER_OVERLAY = "season_shaders_" + RESOURCE_FORMAT;
     /** Bundled shader (under /shaders/ in the jar and the pack) and the namespace it goes in. */
+    /** Bundled shader, namespace, path under the namespace's shaders folder. */
     private static final String[][] SHADERS = {
-        {"core/lightmap.fsh", "minecraft"}, {"core/terrain.vsh", "minecraft"}, {"include/seasons.glsl", NS}};
+        {"core/lightmap.fsh", "minecraft", "core/lightmap.fsh"},
+        {"core/terrain.vsh", "minecraft", "core/terrain.vsh"},
+        {"include/seasons.glsl", NS, "include/seasons.glsl"},
+        // Sodium draws chunks with its own shaders, loaded from resource packs like vanilla's.
+        {"sodium/blocks/block_layer_opaque.vsh", "sodium", "blocks/block_layer_opaque.vsh"},
+        {"sodium/blocks/block_layer_opaque.fsh", "sodium", "blocks/block_layer_opaque.fsh"}};
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
@@ -79,11 +85,17 @@ public final class PackBuilder {
         entries.add(entry);
         overlays.add("entries", entries);
         meta.add("overlays", overlays);
+        // Sodium warns that a pack replacing terrain.vsh breaks it; this pack brings Sodium's too.
+        JsonObject sodium = new JsonObject();
+        JsonArray ignored = new JsonArray();
+        ignored.add("terrain.vsh");
+        sodium.add("ignored_shaders", ignored);
+        meta.add("sodium", sodium);
         json(out, "pack.mcmeta", meta);
         for (String[] shader : SHADERS) {
             try (var in = PackBuilder.class.getResourceAsStream("/shaders/" + shader[0])) {
                 if (in == null) throw new IOException("missing bundled shader " + shader[0]);
-                out.put(SHADER_OVERLAY + "/assets/" + shader[1] + "/shaders/" + shader[0], in.readAllBytes());
+                out.put(SHADER_OVERLAY + "/assets/" + shader[1] + "/shaders/" + shader[2], in.readAllBytes());
             }
         }
 
@@ -170,6 +182,9 @@ public final class PackBuilder {
         const int SEASON_NONE = 63;
         int season_code(sampler2D lightmap) { return SEASON_NONE; }
         vec3 season_tint(vec3 c, int code) { return c; }
+        vec4 season_darkening(vec3 c) { return vec4(1.0); }
+        int season_face(vec3 normal, vec3 position) { return 0; }
+        vec3 season_tint_shaded(vec3 c, float shade, int code) { return c; }
         #endif
         """;
 

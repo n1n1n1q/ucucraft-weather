@@ -185,15 +185,17 @@ resource-pack:
   assume-loaded: false
   # Grass, leaves and leaf litter change colour with the season: fresh in spring, deep in summer,
   # orange and red in autumn, dull in winter. Hot biomes keep their colours. Shaders in the pack do
-  # it, so the season changes with no pack reload. Sodium and Iris ignore them: see season-pack.
+  # it, so the season changes with no pack reload. The pack brings Sodium's terrain shaders too, so
+  # Sodium and Iris without a shader pack get them as well; Iris shader packs replace them.
   season-colors: true
   # Days at the end of each season over which the colours fade into the next season's (0: switch at once).
   # Shader colours only; the colour pack below switches at the season change.
   season-fade-days: 2
   # Who also gets the season's colours as a small second pack, resent at each season change (a
-  # short reload): modded (clients whose brand names a loader below, since Sodium and Iris ignore
-  # the shaders), everyone, or nobody. Needs the built-in host.
-  season-pack: modded
+  # short reload, and it switches the shaders off for them): nobody, modded (clients whose brand
+  # names a loader below, for Iris shader packs or another renderer) or everyone. Needs the
+  # built-in host.
+  season-pack: nobody
   modded-brands: [fabric, quilt, forge, neoforge]
   host:
     enabled: true

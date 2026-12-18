@@ -56,7 +56,7 @@ public final class PackHost implements Listener {
     private boolean enabled, sendOnJoin, required, assumeLoaded, host, seasonColours;
     private int port;
     private double seasonFadeDays = 2;
-    private String seasonPack = "modded";
+    private String seasonPack = "nobody";
     private List<String> moddedBrands = List.of("fabric", "quilt", "forge", "neoforge");
     private final Set<UUID> colourPack = ConcurrentHashMap.newKeySet();
     private volatile byte[] seasonBytes;
@@ -77,7 +77,7 @@ public final class PackHost implements Listener {
         url = s == null ? "" : Objects.requireNonNullElse(s.getString("url"), "").trim();
         seasonColours = s == null || s.getBoolean("season-colors", true);
         seasonFadeDays = s == null ? 2 : Math.max(0, s.getDouble("season-fade-days", 2));
-        seasonPack = s == null ? "modded" : Objects.requireNonNullElse(s.getString("season-pack"), "modded").toLowerCase(Locale.ROOT);
+        seasonPack = s == null ? "nobody" : Objects.requireNonNullElse(s.getString("season-pack"), "nobody").toLowerCase(Locale.ROOT);
         if (s != null && s.isList("modded-brands"))
             moddedBrands = s.getStringList("modded-brands").stream().map(b -> b.toLowerCase(Locale.ROOT)).toList();
         for (Player p : Bukkit.getOnlinePlayers()) updateColourPack(p);

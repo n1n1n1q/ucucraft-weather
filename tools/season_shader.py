@@ -12,6 +12,9 @@ the vanilla colour to the season's colour over all three maps, so the shader can
 it meets: biome blending mixes neighbouring colours, and the polynomial follows. Errors are printed;
 about 1/255 on average for spring and summer, 3-5 for winter and autumn, where leaves and grass go
 different ways from similar greens.
+
+It also fits the brightness a map colour has from its hue and saturation, which the Sodium terrain
+shaders use to take Sodium's face shading and ambient occlusion back out of a tint before repainting.
 """
 import io
 import sys
@@ -52,6 +55,12 @@ def main(jar):
         err = np.abs(f @ w - target).max(1) * 255
         print(f'{season:7} mean {err.mean():.1f}/255, 95% within {np.percentile(err, 95):.1f}, worst {err.max():.1f}')
         rows.append(w)
+    # Sodium bakes shading into the colour; the shader finds how much from the brightness a map colour
+    # of the same hue and saturation has. Quadratic in the colour scaled to a maximum of 1.
+    scaled = source / source.max(1, keepdims=True)
+    bf = features(scaled)[:, :10]
+    bw, *_ = np.linalg.lstsq(bf, source.max(1), rcond=None)
+    print(f'brightness from hue: mean {np.abs(bf @ bw - source.max(1)).mean() * 255:.1f}/255')
     names = ['1'] + ['*'.join('rgb'[i] for i in t) for t in TERMS[1:]]
     coefficients = ',\n'.join(
         f'    // {season}\n' + ',\n'.join(f'    vec3({w[i, 0]:.6f}, {w[i, 1]:.6f}, {w[i, 2]:.6f})' for i in range(len(TERMS)))
@@ -117,6 +126,56 @@ vec3 season_tint(vec3 c, int code) {{
     return mix(c, now, w);
 }}
 
+const float SEASON_BRIGHTNESS[10] = float[]({', '.join(f'{v:.6f}' for v in bw)});
+
+// The brightness of the map colour with this hue and saturation (n: the colour scaled to a maximum of 1).
+float season_brightness(vec3 n) {{
+    float r = n.r, g = n.g, b = n.b;
+    float t[10] = float[](1.0, r, g, b, r*r, r*g, r*b, g*g, g*b, b*b);
+    float sum = 0.0;
+    for (int i = 0; i < 10; i++) sum += SEASON_BRIGHTNESS[i] * t[i];
+    return clamp(sum, 0.05, 1.0);
+}}
+
+// Sodium multiplies each vertex colour by the face's shade (top 1, north and south 0.8, east and
+// west 0.6, bottom 0.5) and by ambient occlusion (1, 0.8, 0.6, 0.4 or 0.2 for a full block's corner).
+// For each of the four shades, the occlusion step that brings the colour closest to the brightness of
+// the map colour with its hue gives the whole factor; on the map colours it is always the right one.
+vec4 season_darkening(vec3 c) {{
+    float high = max(c.r, max(c.g, c.b));
+    if (high <= 0.0) return vec4(1.0);
+    float expected = season_brightness(c / high);
+    const vec4 SHADES = vec4(1.0, 0.8, 0.6, 0.5);
+    vec4 factors;
+    for (int s = 0; s < 4; s++) {{
+        float best = 1.0, distance = 1e9;
+        for (int a = 5; a >= 1; a--) {{
+            float ao = 0.2 * float(a);
+            if (ao * SHADES[s] < high - 0.002) break;
+            float d = abs(log(high / (ao * SHADES[s])) - log(expected));
+            if (d < distance) {{ distance = d; best = ao; }}
+        }}
+        factors[s] = best * SHADES[s];
+    }}
+    return factors;
+}}
+
+// Which of season_darkening's factors a face takes, from its normal and the camera-relative position:
+// 0 top or slanted (cross plants are shaded as if they faced up), 1 north or south, 2 east or west,
+// 3 bottom.
+int season_face(vec3 normal, vec3 position) {{
+    if (dot(normal, position) > 0.0) normal = -normal;
+    vec3 a = abs(normalize(normal));
+    if (max(a.x, max(a.y, a.z)) < 0.9) return 0;
+    if (a.y >= a.x && a.y >= a.z) return normal.y > 0.0 ? 0 : 3;
+    return a.z >= a.x ? 1 : 2;
+}}
+
+// season_tint for a colour Sodium already darkened by this factor.
+vec3 season_tint_shaded(vec3 c, float factor, int code) {{
+    if (code >= 4 * SEASON_STEPS) return c;
+    return season_tint(min(c / factor, vec3(1.0)), code) * factor;
+}}
 #endif
 ''')
     print('wrote', OUT)

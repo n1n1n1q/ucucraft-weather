@@ -62,13 +62,15 @@ Only a stand-in for the Dynmap API was used.
 
 **Kind:** Needs testing · **Environment:** live server, real clients on Windows and Linux, low and high graphics settings
 
-The season shaders were checked on one Mac (Metal through Vulkan) on a flat test world.
+The season shaders were checked on one Mac (Metal through Vulkan) on a flat test world, on vanilla and on Sodium 0.9.4.
 
 - [ ] Grass and leaves change colour on other GPUs and drivers, with no black or missing chunks
 - [ ] Autumn and winter look right in the real Sundered Sea biomes, and jungles and deserts keep their colours
 - [ ] The colours fade over the last two days of a season
 - [ ] Night vision and the lightmap look like vanilla (no purple tint, no banding)
-- [ ] A player on Sodium or Iris (Fabric) gets the colour pack: the season's colours, a short reload at each season change, no errors
+- [ ] A player on Sodium (Fabric) on Windows or Linux sees the season colours with no errors, black chunks or seams (checked on the Mac with Sodium 0.9.4)
+- [ ] Iris without a shader pack shows the season colours; with a shader pack the world still renders
+- [ ] With `season-pack: modded` a Fabric player gets the colour pack: the season's colours, a short reload at each season change
 
 ### Integrations, performance, persistence and multiplayer · #9
 
