@@ -62,7 +62,7 @@ Only a stand-in for the Dynmap API was used.
 
 **Kind:** Needs testing · **Environment:** live server, real clients on Windows and Linux, low and high graphics settings
 
-The season shaders were checked on one Mac (Metal through Vulkan) on a flat test world, on vanilla and on Sodium 0.9.4, and with the 26-mod "Oleja's Minecraft Pack" (Sodium Extra 0.9.9, Iris 1.12.4, Distant Horizons 3.4.1).
+The season shaders were checked on one Mac (Metal through Vulkan) on a flat test world, on vanilla and on Sodium 0.9.4, and with a 26-mod Fabric pack (Sodium Extra 0.9.9, Iris 1.12.4, Distant Horizons 3.4.1).
 
 - [ ] Grass and leaves change colour on other GPUs and drivers, with no black or missing chunks
 - [ ] Autumn and winter look right in the real Sundered Sea biomes, and jungles and deserts keep their colours
