@@ -189,6 +189,19 @@ For each event: start with `/climate event start <key>` (forced, at your positio
 | 10.21 | natural tornado | `/climate system spawn thunderstorm 400 1` over warm-temperate land, then `/climate event start tornado natural`. | It forms inside the storm, never at sea or in a cold belt. `/climate event list` shows its season weights (spring 1.6, winter 0). | |
 | 10.22 | season colours | `/climate season set autumn`, then `spring`, `winter`, `summer`, each in an oak forest and in a jungle. | After a short reload each time, oak and dark oak leaves turn orange and red in autumn and dull brown-olive in winter, grass yellows; the jungle stays green all year. Spruce and birch leaves keep their fixed colours. `resource-pack.season-colors: false` and `/climate reload` removes the colours. | |
 
+## 10b. Season and weather items (needs UcucraftItems)
+
+| # | Check | Steps | Expected | ✓ |
+|---|-------|-------|----------|---|
+| 10b.1 | cold clothing | `/climate season set winter`, stand outdoors in a cold belt at night with `/climate debug on`; put on the Fur Coat and Fur Hood (`/items give fur_coat`). | Felt temperature rises by up to 12 °C but not above 12 °C; the Cold effects stop once you are no longer below the cold threshold. | |
+| 10b.2 | heat clothing | Summer, a hot belt at noon: Linen Shirt and Straw Hat, then the Fur Coat. | Shirt and hat lower the felt temperature by up to 9 °C (hat only outdoors); the coat raises it by 3 °C. | |
+| 10b.3 | instruments | Hold the Thermometer, Weather Vane and Storm Glass (main and off hand), with the season line off (`/climate hud off`). | The line shows while held, with `21.4 °C`, `Wind from NE 45%` and `Tomorrow: Rainy` (matches the second day of `/climate`'s outlook). | |
+| 10b.4 | footing | Snowshoes on snow and powder snow; Ice Skates on packed ice; Hobnail Boots during a slippery day. | Faster on snow (no potion particles or icon), walk on powder snow; much faster on ice; no sprint slide and no slippery effects with hobnail boots. | |
+| 10b.5 | umbrella | Hold the Umbrella in rain, then jump off a 10-block ledge. | Rain effects stop as under a roof; you drift down slowly and take no fall damage. | |
+| 10b.6 | waterskin | Drink 5 times in the heat, then right-click a water source. | Four sips cool you by 6 °C for 4 minutes, the fifth says it is empty; refilling gives 4 sips. | |
+| 10b.7 | almanac | Right-click the Farmer's Almanac. | The weather screen opens, as with `/climate`. | |
+| 10b.8 | finds | `/climate event start meteor_shower`, `volcanic_eruption`, a thunderstorm over a beach, an aurora at night. | Meteoric Iron in some craters, Pumice and Obsidian Glass beside bomb craters (never in the lava), Fulgurite where lightning hits sand, now and then an Aurora Shard drifting down with a chime. | |
+
 ## 11. Integrations
 
 | # | Steps | Expected | ✓ |

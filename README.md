@@ -132,6 +132,18 @@ Each event has a fog profile and peak density in `events.yml`. Eruption ash peak
 
 Other plugins can listen to `WeatherEventStartEvent` (cancellable), `WeatherEventEndEvent` and `SeasonChangeEvent`. Eclipse mobs carry the PDC tag `ucucraftweather:eclipse_mob`, and extra blood moon mobs carry `ucucraftweather:blood_moon_mob`.
 
+## Season and weather items
+
+With UCUCraft Items installed, its season and weather items work here by id (`gear` in config.yml):
+
+- **Clothing** changes the felt temperature, which drives the cold and heat effects and the readings. Warm pieces help only below the comfort range (12 to 24 °C felt) and never push you past it; light pieces cool only above it. Fur Coat +8 °C in the cold but +3 °C in the heat, Fur Hood +4, Christmas Hat +2, Linen Shirt −5 in the heat, Straw Hat −4 outdoors by day, Hand Warmer +6 in either hand.
+- **Instruments** in either hand add a reading to the season line, and show it even when the line is off: the Thermometer shows the felt temperature, the Weather Vane the wind and the Storm Glass tomorrow's regional outlook.
+- **Footing.** Snowshoes walk on powder snow and give hidden Speed I on snow; Ice Skates Speed II on ice; Hobnail Boots ignore slippery ground (no slippery effects and no sprint slide).
+- **Umbrella** in either hand counts as a roof for the outdoor effect rules (rain, snow, sun) and slows a fall.
+- **Waterskin.** Right-click to drink: 6 °C cooler for 4 minutes and no hunger exhaustion, 4 sips; right-click water to refill.
+- **Farmer's Almanac.** Right-click opens the weather screen: season, days left, outlook and events.
+- **Finds.** Meteors that land leave Meteoric Iron (35%), lava bombs throw Pumice (25%) and Obsidian Glass (8%) clear of their lava, lightning on sand or gravel leaves Fulgurite (60%), and under an aurora at night a shard may drift down to each player outdoors once a minute (4%). Chances are under `gear.drops`.
+
 ## Fog and sky
 
 The 26.x client takes fog colour and distance, sky colour, sky light and the sun and moon angles from datapack timelines that follow the overworld clock. The plugin's bootstrap (`paper-plugin.yml` → `WeatherBootstrap`) generates two timelines from `fog.profiles` before the server loads data packs. They change nothing in normal clock time and give every look (each fog profile at 32 densities, 10 eclipse levels, 6 aurora levels, 6 blood moon levels) its own range far in the future. `SkyFx` shifts each player's clock (`setPlayerTime`, relative) into the range of their look by a multiple of the moon cycle, so time of day and moon phase are unchanged. Fog fades between profiles and ignores brief changes under tree cover. Coast mist thins inland and thickens offshore. The Heartland gets lighter daytime haze. Profile colours and the profile list apply after a restart.

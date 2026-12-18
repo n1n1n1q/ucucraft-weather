@@ -360,6 +360,8 @@ public final class MeteorShower extends ActiveEvent {
                 if (amount > 0) world.dropItemNaturally(floor.clone().add(0, 1, 0), new ItemStack(pick.material(), amount));
             }
         }
+        for (int n = big ? 2 : 1; n > 0; n--)
+            net.ucucraft.weather.player.Gear.eventDrop("meteoric-iron", "meteoric_iron", floor.clone().add(0, 1, 0));
     }
 
     /**

@@ -17,6 +17,10 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    UcucraftItems:
+      load: BEFORE
+      required: false
+      join-classpath: true
     dynmap:
       load: BEFORE
       required: false

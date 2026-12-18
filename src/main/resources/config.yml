@@ -194,6 +194,36 @@ resource-pack:
     # Host players download from. Empty uses the address they typed to join.
     public-address: ""
 
+# Season and weather items from UcucraftItems (dropped by Mobs and by weather events), known by item id.
+# Clothing moves the felt temperature: "cold" degrees help while you are below the comfort range and never
+# push you past it; "heat" applies above it (negative cools, positive makes the heat worse). "sun: true"
+# counts only outdoors by day. Held items work in either hand. Without UcucraftItems none of this runs.
+gear:
+  enabled: true
+  comfort: [12, 24]       # °C felt
+  worn:
+    christmas_hat: {cold: 2}
+    fur_hood: {cold: 4, heat: 1}
+    fur_coat: {cold: 8, heat: 3}
+    linen_shirt: {heat: -5}
+    straw_hat: {heat: -4, sun: true}
+  held:
+    hand_warmer: {cold: 6}
+  # Right-click to drink: cooler for a few minutes and no hunger exhaustion. Right-click water to refill.
+  waterskin: {sips: 4, cooling: -6, minutes: 4}
+  # Hidden Speed level on snow (snowshoes, which also walk on powder snow) and on ice (skates).
+  snowshoes: {speed: 1}
+  ice-skates: {speed: 2}
+  # Held: shelters from rain, snow and sun (outdoor effect rules), and slows a fall.
+  umbrella: {glide: true}
+  # Weather events leave items behind. Chances per impact, bomb or strike; aurora per player each minute.
+  drops:
+    meteoric-iron: 0.35     # each meteor that lands
+    pumice: 0.25            # each lava bomb that lands
+    obsidian-glass: 0.08    # each lava bomb that lands
+    fulgurite: 0.6          # each lightning strike on sand, red sand or gravel
+    aurora-shard: 0.04      # players outdoors under an aurora at night
+
 # Buffs and debuffs. Rules apply while every listed condition holds:
 #   clear cloudy rain snow storm blizzard fog windy slippery heat cold day night
 # exposed: true = only under open sky, false = only under a roof, omitted = both.

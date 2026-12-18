@@ -227,3 +227,13 @@ names:
     sw: "SW"
     w: "W"
     nw: "NW"
+
+# Readings from season and weather items in hand, added to the season line.
+gear:
+  thermometer: "<#e8453a><temperature> °C</#e8453a>"
+  vane: "<#c26b45>Wind from <direction> <strength>%</#c26b45>"
+  vane-calm: "<#c26b45>Calm</#c26b45>"
+  storm-glass: "<#a9cdd8>Tomorrow: <outlook></#a9cdd8>"
+  drank: "<aqua>You drink and cool down. <gray><sips>/<max> sips left"
+  refilled: "<aqua>Waterskin full: <sips> sips"
+  empty: "<gray>The waterskin is empty. Right-click water to refill it."

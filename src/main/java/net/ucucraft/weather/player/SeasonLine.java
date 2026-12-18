@@ -66,7 +66,8 @@ public final class SeasonLine implements Runnable {
         if (!available() || plugin.service() == null) return;
         List<WorldEventsBridge.Running> worldEvents = null;
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            if (!shows(player) || plugin.players().debugging(player) || ActionBars.busy(player)) continue;
+            boolean instrument = plugin.gear() != null && plugin.gear().instrument(player);
+            if (!shows(player) && !instrument || plugin.players().debugging(player) || ActionBars.busy(player)) continue;
             var snap = plugin.players().last(player);
             if (snap == null) continue;
             if (worldEvents == null) worldEvents = bridge.running();
@@ -100,6 +101,7 @@ public final class SeasonLine implements Runnable {
             events.add(event(lang, lang.name("event", event.id(), event.label()), left));
         }
         Component separator = MM.deserialize(lang.raw("hud.separator"));
+        if (plugin.gear() != null) events.addAll(0, plugin.gear().readings(player, snap));
         for (Component event : events) line = line.append(separator).append(event);
         return line;
     }

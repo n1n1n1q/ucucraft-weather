@@ -54,6 +54,13 @@ public final class WeatherCommand implements BasicCommand {
         menu.closeAll();
     }
 
+    /** Opens the local weather screen, when the player stands in a simulated world. */
+    public void openWeather(Player player) {
+        var w = plugin.service() == null ? null : plugin.service().of(player.getWorld());
+        if (w == null) lang().send(player, "not-simulated");
+        else menu.open(player, w, false);
+    }
+
     private WeatherService service() {
         return plugin.service();
     }

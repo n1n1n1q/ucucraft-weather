@@ -227,3 +227,12 @@ names:
     sw: "ПдЗх"
     w: "Зх"
     nw: "ПнЗх"
+
+gear:
+  thermometer: "<#e8453a><temperature> °C</#e8453a>"
+  vane: "<#c26b45>Вітер з <direction> <strength>%</#c26b45>"
+  vane-calm: "<#c26b45>Штиль</#c26b45>"
+  storm-glass: "<#a9cdd8>Завтра: <outlook></#a9cdd8>"
+  drank: "<aqua>Ви напилися й охолонули. <gray>Лишилось ковтків: <sips>/<max>"
+  refilled: "<aqua>Бурдюк повний: <sips> ковтків"
+  empty: "<gray>Бурдюк порожній. ПКМ по воді, щоб наповнити."

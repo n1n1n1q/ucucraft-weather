@@ -66,6 +66,13 @@ public final class PlayerWeather implements Listener {
     private final NamespacedKey windKey;
     private final Map<UUID, State> states = new HashMap<>();
 
+    private Gear gear;
+
+    /** Season and weather items: clothing, umbrella, boots. Null without UcucraftItems support. */
+    public void gear(Gear gear) {
+        this.gear = gear;
+    }
+
     public PlayerWeather(WeatherService service, NamespacedKey windKey) {
         this.service = service;
         this.windKey = windKey;
@@ -116,6 +123,10 @@ public final class PlayerWeather implements Listener {
             }
             Location loc = p.getLocation();
             Snapshot snap = service.snapshot(w, loc, true);
+            if (gear != null) {
+                snap = gear.dress(p, snap, st.thresholds);
+                gear.aurora(p, snap);
+            }
             s.snapshot = snap;
             s.desired = s.fogOverride != null ? s.fogOverride : service.fog(w, loc, snap, s.shore);
             s.sky = s.skyOverride != null ? s.skyOverride : service.events().sky(p);
@@ -274,14 +285,24 @@ public final class PlayerWeather implements Listener {
             return;
         }
         int ticks = st.performance.playerInterval() * 2 + 60;
+        boolean exposed = snap.exposed() && (gear == null || !gear.sheltered(p));
+        boolean surefooted = gear != null && gear.surefooted(p);
+        var conditions = snap.conditions();
+        if (surefooted && conditions.contains(Conditions.SLIPPERY)) {
+            var set = java.util.EnumSet.noneOf(Conditions.class);
+            set.addAll(conditions);
+            set.remove(Conditions.SLIPPERY);
+            conditions = set;
+        }
+        if (gear != null) gear.footing(p, st.performance.playerInterval() + 10);
         for (Settings.Rule rule : st.effects.rules()) {
-            if (!rule.matches(snap.conditions(), snap.exposed())) continue;
+            if (!rule.matches(conditions, exposed)) continue;
             for (EffectSpec e : rule.effects()) e.apply(p, ticks);
             if (rule.freezeTicks() > 0)
                 p.setFreezeTicks(Math.min(p.getMaxFreezeTicks() + 40, p.getFreezeTicks() + rule.freezeTicks()));
             if (rule.exhaustion() > 0) p.setExhaustion(p.getExhaustion() + rule.exhaustion());
         }
-        if (snap.exposed() && p.isOnGround() && p.isSprinting() && !p.isSneaking() && !p.isFlying()
+        if (snap.exposed() && !surefooted && p.isOnGround() && p.isSprinting() && !p.isSneaking() && !p.isFlying()
                 && !p.isInsideVehicle() && !p.isInWater() && snap.conditions().contains(Conditions.SLIPPERY)) {
             var v = p.getVelocity();
             double speed = Math.hypot(v.getX(), v.getZ());

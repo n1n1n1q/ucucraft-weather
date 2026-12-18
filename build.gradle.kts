@@ -22,6 +22,11 @@ dependencies {
     } else {
         compileOnly(files("libs/ucucraft-natural-resources-0.9.0.jar"))
     }
+    if (file("../ucucraft-items").isDirectory) {
+        compileOnly("net.ucucraft:ucucraft-items:0.9.0")
+    } else {
+        compileOnly(files("libs/ucucraft-items-0.9.0.jar"))
+    }
     val menus = if (file("../ucucraft-countries").isDirectory) "com.ucucraft:ucucraft-countries:0.9.0"
         else files("libs/ucucraft-countries-0.9.0.jar")
     compileOnly(menus)

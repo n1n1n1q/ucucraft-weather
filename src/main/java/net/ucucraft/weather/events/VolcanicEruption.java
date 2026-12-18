@@ -433,6 +433,17 @@ public final class VolcanicEruption extends ActiveEvent {
                 while (y > world.getMinHeight() && y > at.getBlockY() - 12 && world.getBlockAt(x, y - 1, z).getType().isAir()) y--;
                 placeLava(x, y, z);
             }
+        // Pumice and volcanic glass land clear of the lava the bomb leaves.
+        double a = ThreadLocalRandom.current().nextDouble(Math.PI * 2);
+        int sx = at.getBlockX() + (int) Math.round(Math.cos(a) * 4), sz = at.getBlockZ() + (int) Math.round(Math.sin(a) * 4);
+        if (world.isChunkLoaded(sx >> 4, sz >> 4)) {
+            var spot = world.getHighestBlockAt(sx, sz);
+            if (!spot.isLiquid()) {
+                var where = spot.getLocation().add(0.5, 1.2, 0.5);
+                net.ucucraft.weather.player.Gear.eventDrop("pumice", "pumice", where);
+                net.ucucraft.weather.player.Gear.eventDrop("obsidian-glass", "obsidian_glass", where);
+            }
+        }
         world.spawnParticle(Particle.EXPLOSION, at, 2, 0.4, 0.3, 0.4, 0, null, true);
         world.spawnParticle(Particle.LAVA, at, 14, 0.8, 0.4, 0.8, 0, null, true);
         world.spawnParticle(Particle.LARGE_SMOKE, at, 16, 0.8, 0.8, 0.8, 0.04, null, true);

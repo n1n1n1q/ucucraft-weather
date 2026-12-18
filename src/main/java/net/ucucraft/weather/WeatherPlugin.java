@@ -36,6 +36,17 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
     private net.ucucraft.weather.world.ShoreIce ice;
     private Runnable clearMap;
     private WeatherCommand command;
+    private net.ucucraft.weather.player.Gear gear;
+
+    /** Season and weather items, or null without UcucraftItems. */
+    public net.ucucraft.weather.player.Gear gear() {
+        return gear;
+    }
+
+    /** The /climate weather screen, as the almanac opens it. */
+    public void openWeather(org.bukkit.entity.Player player) {
+        if (command != null) command.openWeather(player);
+    }
     private final Lang lang = new Lang(this);
     private net.ucucraft.weather.player.SeasonLine seasonLine;
     private final List<BukkitTask> tasks = new ArrayList<>();
@@ -58,6 +69,11 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
             getLogger().warning("The fog and sky data pack is not loaded, so fog, eclipse, blood moon and aurora skies are off. "
                 + "Restart the server once (the plugin's bootstrap registers it before worlds load).");
         players = new PlayerWeather(service, new NamespacedKey(this, "wind"));
+        if (getServer().getPluginManager().getPlugin("UcucraftItems") != null) {
+            gear = new net.ucucraft.weather.player.Gear(this);
+            players.gear(gear);
+            getServer().getPluginManager().registerEvents(gear, this);
+        }
         growth = new GrowthListener(service);
         var pm = getServer().getPluginManager();
         pm.registerEvents(players, this);
