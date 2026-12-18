@@ -58,6 +58,18 @@ Only a stand-in for the Dynmap API was used.
 - [ ] Section 14: the three layers show in the web map, move with weather systems and disappear when stale
 - [ ] A running Blight shows as a rectangle from WorldEvents
 
+### Season shader on other machines
+
+**Kind:** Needs testing · **Environment:** live server, real clients on Windows and Linux, low and high graphics settings
+
+The season shaders were checked on one Mac (Metal through Vulkan) on a flat test world.
+
+- [ ] Grass and leaves change colour on other GPUs and drivers, with no black or missing chunks
+- [ ] Autumn and winter look right in the real Sundered Sea biomes, and jungles and deserts keep their colours
+- [ ] The colours fade over the last two days of a season
+- [ ] Night vision and the lightmap look like vanilla (no purple tint, no banding)
+- [ ] A player on Sodium or Iris still sees vanilla colours and no errors
+
 ### Integrations, performance, persistence and multiplayer · #9
 
 **Kind:** Needs testing · **Environment:** scratch server with the other UCUCraft plugins, several clients

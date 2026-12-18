@@ -17,8 +17,8 @@ import javax.imageio.ImageIO;
 
 /**
  * Builds the weather resource pack in memory: the eclipse moon and corona, the blood moon, item
- * models for display-entity effects (aurora curtains, tsunami wave, eruption plume and lava jet)
- * and sound events. Textures are drawn here, so the pack needs no art files and is rebuilt on every
+ * models for display-entity effects (aurora curtains, tsunami wave, eruption plume and lava jet),
+ * sound events, and the season shaders that repaint grass and leaves (see {@link SeasonClock}). Textures are drawn here, so the pack needs no art files and is rebuilt on every
  * start. Sun and moon pieces are square, like vanilla's.
  */
 public final class PackBuilder {
@@ -47,6 +47,12 @@ public final class PackBuilder {
     /** Width of the blood moon sheet: its face (20 of 64 pixels) is 5.2 blocks, over vanilla's 4.8. */
     public static final float BLOOD_MOON_WIDTH = 5.2f * 64 / 20;
 
+    /** Overlay folder of the season shaders, used by clients on {@link #RESOURCE_FORMAT} only. */
+    public static final String SHADER_OVERLAY = "season_shaders_" + RESOURCE_FORMAT;
+    /** Bundled shader (under /shaders/ in the jar and the pack) and the namespace it goes in. */
+    private static final String[][] SHADERS = {
+        {"core/lightmap.fsh", "minecraft"}, {"core/terrain.vsh", "minecraft"}, {"include/seasons.glsl", NS}};
+
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private PackBuilder() {}
@@ -63,7 +69,23 @@ public final class PackBuilder {
         pack.addProperty("min_format", RESOURCE_FORMAT);
         pack.addProperty("max_format", 999);
         meta.add("pack", pack);
+        // The season shaders replace vanilla's lightmap and terrain shaders, which change between
+        // versions: an overlay for this resource format only, so other clients skip them.
+        JsonObject overlays = new JsonObject(), entry = new JsonObject();
+        JsonArray entries = new JsonArray();
+        entry.addProperty("min_format", RESOURCE_FORMAT);
+        entry.addProperty("max_format", RESOURCE_FORMAT);
+        entry.addProperty("directory", SHADER_OVERLAY);
+        entries.add(entry);
+        overlays.add("entries", entries);
+        meta.add("overlays", overlays);
         json(out, "pack.mcmeta", meta);
+        for (String[] shader : SHADERS) {
+            try (var in = PackBuilder.class.getResourceAsStream("/shaders/" + shader[0])) {
+                if (in == null) throw new IOException("missing bundled shader " + shader[0]);
+                out.put(SHADER_OVERLAY + "/assets/" + shader[1] + "/shaders/" + shader[0], in.readAllBytes());
+            }
+        }
 
         out.put("assets/" + NS + "/textures/item/" + ECLIPSE + ".png", png(corona(64)));
         sheet(out, ECLIPSE, ECLIPSE);
@@ -105,34 +127,6 @@ public final class PackBuilder {
 
     public static byte[] zip() throws IOException {
         return zip(AURORA_PANELS);
-    }
-
-    /** The small pack that repaints grass, leaves and leaf litter for one season. Null when it has no maps. */
-    static byte[] seasonZip(String season) throws IOException {
-        var out = new LinkedHashMap<String, byte[]>();
-        JsonObject meta = new JsonObject(), pack = new JsonObject();
-        pack.addProperty("description", "UCUCraft Weather: " + season + " colours");
-        pack.addProperty("min_format", RESOURCE_FORMAT);
-        pack.addProperty("max_format", 999);
-        meta.add("pack", pack);
-        json(out, "pack.mcmeta", meta);
-        for (String map : new String[]{"grass", "foliage", "dry_foliage"}) {
-            try (var in = PackBuilder.class.getResourceAsStream("/seasons/" + season + "/" + map + ".png")) {
-                if (in != null) out.put("assets/minecraft/textures/colormap/" + map + ".png", in.readAllBytes());
-            }
-        }
-        if (out.size() == 1) return null;
-        var bytes = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(bytes)) {
-            for (var e : out.entrySet()) {
-                var entry = new ZipEntry(e.getKey());
-                entry.setTime(0);
-                zip.putNextEntry(entry);
-                zip.write(e.getValue());
-                zip.closeEntry();
-            }
-        }
-        return bytes.toByteArray();
     }
 
     static byte[] zip(int curtains) throws IOException {

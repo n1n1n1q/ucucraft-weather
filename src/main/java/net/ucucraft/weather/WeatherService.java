@@ -31,6 +31,7 @@ public final class WeatherService {
     private final Map<String, WorldWeather> worlds = new LinkedHashMap<>();
     private double timescale;
     private net.ucucraft.weather.fx.Fx fx;
+    private net.ucucraft.weather.fx.SeasonClock seasonClock;
 
     public WeatherService(Settings settings, ClimateSource climate, DataStore data, Logger log) {
         this.settings = settings;
@@ -88,6 +89,11 @@ public final class WeatherService {
         return fx;
     }
 
+    /** The data pack's season clock, which the pack's shaders follow; null when it is not loaded. */
+    public void seasonClock(net.ucucraft.weather.fx.SeasonClock clock) {
+        this.seasonClock = clock;
+    }
+
     public void fx(net.ucucraft.weather.fx.Fx fx) {
         this.fx = fx;
     }
@@ -139,6 +145,12 @@ public final class WeatherService {
             if (dt > 0) w.atmosphere.spawn(date.season(), settings.calendar.seasonalSwing(date.yearFraction()),
                 ThreadLocalRandom.current(), false);
             checkSeason(w, date);
+            // Grass and leaf colours are the same for everyone: the first weather world's season.
+            if (seasonClock != null && w == worlds.values().iterator().next()) {
+                boolean colours = fx != null && fx.pack().seasonColours();
+                seasonClock.set(w.world, colours ? net.ucucraft.weather.fx.SeasonClock.code(settings.calendar, date, fx.pack().seasonFadeDays())
+                    : net.ucucraft.weather.fx.FxTimeline.SEASON_NONE);
+            }
             if (settings.controlWorldWeather && (w.world.hasStorm() || w.world.isThundering())) {
                 w.world.setStorm(false);
                 w.world.setThundering(false);
@@ -150,8 +162,6 @@ public final class WeatherService {
 
     void checkSeason(WorldWeather w, Calendar.Date date) {
         if (w.seasonIndex == date.seasonIndex()) return;
-        // Grass and leaf colours are one pack for the whole server: the first weather world's season.
-        if (fx != null && !worlds.isEmpty() && worlds.values().iterator().next() == w) fx.pack().season(date.season().key());
         String from = w.seasonIndex < 0 ? date.season().key() : settings.calendar.seasons().get(w.seasonIndex).key();
         w.seasonIndex = date.seasonIndex();
         Bukkit.getPluginManager().callEvent(new SeasonChangeEvent(w.world, from, date.season().key()));

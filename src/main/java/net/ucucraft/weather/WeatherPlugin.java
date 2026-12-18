@@ -101,6 +101,8 @@ public final class WeatherPlugin extends JavaPlugin implements Listener {
         service.loadWorlds();
         // The server-side eclipse darkness; also resets a clock left dark by a crash.
         if (WeatherBootstrap.loadedLayout() != null) service.events().clock(net.ucucraft.weather.fx.EventClock.find(getLogger()));
+        // Grass and leaf colours: the pack's shaders follow this clock.
+        if (WeatherBootstrap.loadedLayout() != null) service.seasonClock(net.ucucraft.weather.fx.SeasonClock.find(getLogger()));
         for (var w : service.worlds())
             if (w.world.getFullTime() > FxTimeline.BASE - 50_000_000L)
                 getLogger().warning(w.world.getName() + " is close to the clock range used for per-player fog (full time "

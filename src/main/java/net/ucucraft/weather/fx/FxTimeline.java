@@ -27,6 +27,12 @@ import java.util.function.IntFunction;
  * monsters walk in the shade of the moon, so natural spawning works as at night. The plugin moves
  * that clock to the level of the running eclipse ({@link #serverTicks}).
  *
+ * <p>A fourth timeline, {@code fx_season}, follows the paused season clock ({@link #SEASON_CLOCK})
+ * and sets the night vision colour to a marked colour that names the season and how far it has
+ * faded toward the next ({@link #seasonColour}). The pack's lightmap shader reads the mark, shows
+ * vanilla's night vision instead, and hands the season to the terrain shader, which repaints grass
+ * and leaves. The clock is the same for everyone, so all players see the same season.
+ *
  * <p>Pure Java (Gson only): the bootstrap writes the datapack with it before the server loads,
  * and the plugin maps looks to clock offsets with the same layout.
  */
@@ -47,6 +53,12 @@ public final class FxTimeline {
     public static final int SERVER_STEP = 1000;
     /** From this eclipse level on, undead no longer burn in the dimmed sunlight. */
     public static final int SHADE = 6;
+    /** The plugin's world clock for grass and leaf colours; paused at {@link #seasonTicks}. */
+    public static final String SEASON_CLOCK = NAMESPACE + ":season";
+    /** Season looks (spring, summer, autumn, winter) and fade steps from one to the next. */
+    public static final int SEASON_LOOKS = 4, SEASON_STEPS = 12;
+    /** The season code for "leave the colours as they are". */
+    public static final int SEASON_NONE = 63;
     /** Data pack format of Minecraft 26.4. */
     public static final int DATA_FORMAT = 129;
 
@@ -105,6 +117,17 @@ public final class FxTimeline {
     public static long serverTicks(int eclipseLevel) {
         int level = Math.clamp(eclipseLevel, 0, ECLIPSE_LEVELS);
         return level == 0 ? 0 : (long) level * SERVER_STEP + SERVER_STEP / 2;
+    }
+
+    /** Season clock time for a code 0..SEASON_LOOKS * SEASON_STEPS - 1, or any other value for none. */
+    public static long seasonTicks(int code) {
+        int c = code >= 0 && code < SEASON_LOOKS * SEASON_STEPS ? code : SEASON_LOOKS * SEASON_STEPS;
+        return c * 1000L + 500;
+    }
+
+    /** The marked night vision colour for a season code; lightmap.fsh in the pack decodes it. */
+    public static String seasonColour(int code) {
+        return String.format(Locale.ROOT, "#5a%02xa5", code);
     }
 
     /** Equivalent time inside a look, preserving the local day and vanilla lunar phase. */
@@ -246,12 +269,15 @@ public final class FxTimeline {
         values.add("minecraft:early_game");
         values.add(NAMESPACE + ":fx_post");
         values.add(NAMESPACE + ":fx_server");
+        values.add(NAMESPACE + ":fx_season");
         tag.add("values", values);
         out.put("data/minecraft/tags/timeline/in_overworld.json", gson.toJson(tag));
         out.put("data/" + NAMESPACE + "/timeline/fx_pre.json", gson.toJson(pre()));
         out.put("data/" + NAMESPACE + "/timeline/fx_post.json", gson.toJson(post()));
         out.put("data/" + NAMESPACE + "/world_clock/events.json", "{}");
         out.put("data/" + NAMESPACE + "/timeline/fx_server.json", gson.toJson(server()));
+        out.put("data/" + NAMESPACE + "/world_clock/season.json", "{}");
+        out.put("data/" + NAMESPACE + "/timeline/fx_season.json", gson.toJson(season()));
         return out;
     }
 
@@ -351,6 +377,23 @@ public final class FxTimeline {
         tracks.put("minecraft:gameplay/monsters_burn", serverTrack("and", true, level -> level < SHADE));
         JsonObject t = timeline(tracks);
         t.addProperty("clock", EVENT_CLOCK);
+        return t;
+    }
+
+    /** The season code as a marked night vision colour, one code per 1000 ticks of the season clock. */
+    private static JsonObject season() {
+        JsonArray keys = new JsonArray();
+        for (int code = 0; code <= SEASON_LOOKS * SEASON_STEPS; code++) {
+            JsonObject k = new JsonObject();
+            k.addProperty("ticks", code * 1000);
+            k.addProperty("value", code < SEASON_LOOKS * SEASON_STEPS ? seasonColour(code) : "#999999");
+            keys.add(k);
+        }
+        JsonObject track = new JsonObject();
+        track.addProperty("ease", "constant");
+        track.add("keyframes", keys);
+        JsonObject t = timeline(Map.of("minecraft:visual/night_vision_color", track));
+        t.addProperty("clock", SEASON_CLOCK);
         return t;
     }
 

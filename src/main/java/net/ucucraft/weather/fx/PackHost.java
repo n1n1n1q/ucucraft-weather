@@ -40,8 +40,6 @@ import org.bukkit.event.player.PlayerResourcePackStatusEvent;
  */
 public final class PackHost implements Listener {
     public static final UUID PACK_ID = UUID.nameUUIDFromBytes("ucucraft-weather:resource-pack".getBytes(StandardCharsets.UTF_8));
-    /** Grass and leaf colours of the current season, sent as a pack of its own so a season change resends only it. */
-    public static final UUID SEASON_ID = UUID.nameUUIDFromBytes("ucucraft-weather:season-colours".getBytes(StandardCharsets.UTF_8));
 
     private final Logger log;
     private final Set<UUID> loaded = ConcurrentHashMap.newKeySet();
@@ -50,11 +48,9 @@ public final class PackHost implements Listener {
     private String boundTo = "";
     private volatile byte[] bytes;
     private volatile String sha1;
-    private volatile byte[] seasonBytes;
-    private volatile String seasonSha1;
-    private String season;
     private boolean enabled, sendOnJoin, required, assumeLoaded, host, seasonColours;
     private int port;
+    private double seasonFadeDays = 2;
     private String publicAddress = "", url = "";
     private Component prompt = Component.empty();
 
@@ -68,12 +64,8 @@ public final class PackHost implements Listener {
         required = s != null && s.getBoolean("required", false);
         assumeLoaded = s != null && s.getBoolean("assume-loaded", false);
         url = s == null ? "" : Objects.requireNonNullElse(s.getString("url"), "").trim();
-        boolean colours = s == null || s.getBoolean("season-colors", true);
-        if (colours != seasonColours) {
-            seasonColours = colours;
-            if (!colours) clearSeason();
-            else if (season != null) { String again = season; season = null; season(again); }
-        }
+        seasonColours = s == null || s.getBoolean("season-colors", true);
+        seasonFadeDays = s == null ? 2 : Math.max(0, s.getDouble("season-fade-days", 2));
         host = enabled && url.isEmpty() && (s == null || s.getBoolean("host.enabled", true));
         port = s == null ? 8102 : s.getInt("host.port", 8102);
         String bind = s == null ? "0.0.0.0" : s.getString("host.bind", "0.0.0.0");
@@ -125,42 +117,14 @@ public final class PackHost implements Listener {
         }
     }
 
-    /**
-     * Repaint grass and leaves for a season (spring, summer, autumn, winter). Sends the new colours
-     * to everyone online when they change. Needs the built-in host: an external url serves one pack.
-     */
-    public void season(String key) {
-        if (key == null || key.equals(season)) return;
-        season = key;
-        if (!seasonColours) return;
-        try {
-            byte[] data = PackBuilder.seasonZip(key);
-            if (data == null) {
-                clearSeason();
-                return;
-            }
-            seasonBytes = data;
-            seasonSha1 = sha1(data);
-            for (Player p : Bukkit.getOnlinePlayers()) sendSeason(p);
-        } catch (IOException | RuntimeException e) {
-            log.log(Level.WARNING, "Could not build the " + key + " colour pack", e);
-        }
+    /** Whether the pack's shaders repaint grass and leaves for the season. */
+    public boolean seasonColours() {
+        return seasonColours;
     }
 
-    private void clearSeason() {
-        if (seasonSha1 != null) for (Player p : Bukkit.getOnlinePlayers()) p.removeResourcePacks(SEASON_ID);
-        seasonBytes = null;
-        seasonSha1 = null;
-    }
-
-    private void sendSeason(Player player) {
-        if (!enabled || !seasonColours || seasonSha1 == null || !url.isEmpty() || server == null) return;
-        String hostName = publicAddress.isEmpty() ? connectHost(player) : publicAddress;
-        if (hostName == null) return;
-        URI uri = URI.create("http://" + hostName + ":" + port + "/" + seasonSha1 + ".zip");
-        player.sendResourcePacks(ResourcePackRequest.resourcePackRequest()
-            .packs(ResourcePackInfo.resourcePackInfo(SEASON_ID, uri, seasonSha1))
-            .required(false).prompt(prompt).replace(false).build());
+    /** Days at the end of a season over which the colours fade into the next one. */
+    public double seasonFadeDays() {
+        return seasonFadeDays;
     }
 
     /** Whether a player has the pack applied (or an admin says every client has it). */
@@ -175,10 +139,7 @@ public final class PackHost implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         loaded.remove(event.getPlayer().getUniqueId());
-        if (sendOnJoin) {
-            send(event.getPlayer());
-            sendSeason(event.getPlayer());
-        }
+        if (sendOnJoin) send(event.getPlayer());
     }
 
     @EventHandler
@@ -229,9 +190,7 @@ public final class PackHost implements Listener {
 
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
-            String path = exchange.getRequestURI().getPath();
-            String colours = seasonSha1;
-            byte[] data = colours != null && path.endsWith("/" + colours + ".zip") ? seasonBytes : bytes;
+            byte[] data = bytes;
             String method = exchange.getRequestMethod();
             if (data == null || !(method.equals("GET") || method.equals("HEAD")) || !exchange.getRequestURI().getPath().endsWith(".zip")) {
                 exchange.sendResponseHeaders(404, -1);

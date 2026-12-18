@@ -184,9 +184,11 @@ resource-pack:
   # true when every client already has these assets (merged into another pack you send).
   assume-loaded: false
   # Grass, leaves and leaf litter change colour with the season: fresh in spring, deep in summer,
-  # orange and red in autumn, dull in winter. Hot biomes keep their colours. Sent as a small second
-  # pack, resent at each season change (players see a short reload). Needs the built-in host.
+  # orange and red in autumn, dull in winter. Hot biomes keep their colours. Shaders in the pack do
+  # it, so the season changes with no pack reload. Players on Sodium or Iris see vanilla colours.
   season-colors: true
+  # Days at the end of each season over which the colours fade into the next season's (0: switch at once).
+  season-fade-days: 2
   host:
     enabled: true
     port: 8102
